@@ -1,0 +1,94 @@
+{
+  "label": "random",
+  "args": {
+    "policy": "random",
+    "model": null,
+    "base_url": null,
+    "temperature": 1.0,
+    "max_tokens": 2048,
+    "depths": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "n": 20,
+    "g": 8,
+    "move_budget": 20,
+    "max_turns": 10,
+    "history": "full",
+    "workers": 16,
+    "seed": 0,
+    "out": "runs/random"
+  },
+  "per_depth": {
+    "1": {
+      "episodes": 160,
+      "api_errors": 0,
+      "solve": 0.175,
+      "any_at_g": 0.85,
+      "mixed": 0.85,
+      "excess": 0.8928571428571429,
+      "fmt_err": 0.0,
+      "chunk": 2.003058103975535,
+      "turns": 8.175
+    },
+    "2": {
+      "episodes": 160,
+      "api_errors": 0,
+      "solve": 0.00625,
+      "any_at_g": 0.05,
+      "mixed": 0.05,
+      "excess": 0.0,
+      "fmt_err": 0.0,
+      "chunk": 2.001291155584248,
+      "turns": 9.68125
+    },
+    "3": {
+      "episodes": 160,
+      "api_errors": 0,
+      "solve": 0.0,
+      "any_at_g": 0.0,
+      "mixed": 0.0,
+      "excess": null,
+      "fmt_err": 0.0,
+      "chunk": 2.021386908619572,
+      "turns": 9.64375
+    },
+    "4": {
+      "episodes": 160,
+      "api_errors": 0,
+      "solve": 0.0,
+      "any_at_g": 0.0,
+      "mixed": 0.0,
+      "excess": null,
+      "fmt_err": 0.0,
+      "chunk": 2.024025974025974,
+      "turns": 9.625
+    },
+    "5": {
+      "episodes": 160,
+      "api_errors": 0,
+      "solve": 0.0,
+      "any_at_g": 0.0,
+      "mixed": 0.0,
+      "excess": null,
+      "fmt_err": 0.0,
+      "chunk": 1.9896507115135835,
+      "turns": 9.6625
+    },
+    "6": {
+      "episodes": 160,
+      "api_errors": 0,
+      "solve": 0.0,
+      "any_at_g": 0.0,
+      "mixed": 0.0,
+      "excess": null,
+      "fmt_err": 0.0,
+      "chunk": 2.0012944983818772,
+      "turns": 9.65625
+    }
+  }
+}

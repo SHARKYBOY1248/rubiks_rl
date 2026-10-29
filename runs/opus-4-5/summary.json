@@ -1,0 +1,59 @@
+{
+  "label": "claude-opus-4-5",
+  "args": {
+    "policy": "api",
+    "model": "claude-opus-4-5",
+    "base_url": "https://api.anthropic.com/v1/",
+    "temperature": -1.0,
+    "max_tokens": 2048,
+    "extra_body": null,
+    "depths": [
+      1,
+      2,
+      3
+    ],
+    "n": 5,
+    "g": 2,
+    "move_budget": 20,
+    "max_turns": 10,
+    "history": "markov",
+    "workers": 16,
+    "seed": 0,
+    "out": "runs/opus-4-5"
+  },
+  "per_depth": {
+    "1": {
+      "episodes": 10,
+      "api_errors": 0,
+      "solve": 0.6,
+      "any_at_g": 0.6,
+      "mixed": 0.0,
+      "excess": 3.6666666666666665,
+      "fmt_err": 0.0,
+      "chunk": 3.138888888888889,
+      "turns": 3.6
+    },
+    "2": {
+      "episodes": 10,
+      "api_errors": 0,
+      "solve": 0.1,
+      "any_at_g": 0.2,
+      "mixed": 0.2,
+      "excess": 0.0,
+      "fmt_err": 0.0,
+      "chunk": 4.204545454545454,
+      "turns": 4.4
+    },
+    "3": {
+      "episodes": 10,
+      "api_errors": 0,
+      "solve": 0.1,
+      "any_at_g": 0.2,
+      "mixed": 0.2,
+      "excess": 2.0,
+      "fmt_err": 0.0,
+      "chunk": 4.5476190476190474,
+      "turns": 4.2
+    }
+  }
+}

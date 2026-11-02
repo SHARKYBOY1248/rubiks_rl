@@ -87,6 +87,19 @@ def test_reward_format_error_configurable():
     assert episode_reward(False, 3, True, format_error_reward=-0.1) == pytest.approx(-0.1)
 
 
+def test_reward_undo_and_waste_penalties():
+    clean = episode_reward(True, 1, False, gamma=0.9)
+    padded = episode_reward(True, 1, False, gamma=0.9, wasted_moves=3, waste_penalty=0.05)
+    loop = episode_reward(True, 8, False, gamma=0.9, undos=2, undo_penalty=0.05)
+    assert clean == pytest.approx(0.9)
+    assert padded == pytest.approx(0.9 - 0.15)
+    assert loop == pytest.approx(0.9 ** 8 - 0.10)
+    assert clean > padded > loop
+    # Format errors ignore undo/waste; unsolved cubes still pay them.
+    assert episode_reward(False, 0, True, format_error_reward=-0.1, undos=2, undo_penalty=0.05) == pytest.approx(-0.1)
+    assert episode_reward(False, 8, False, undos=2, undo_penalty=0.05) == pytest.approx(-0.10)
+
+
 def test_rollout_reward_counts_moves_not_turns(table):
     # Two turns of one move each vs. one turn of two moves: same reward.
     s = apply_moves(SOLVED, ["R", "U"])
@@ -97,6 +110,14 @@ def test_rollout_reward_counts_moves_not_turns(table):
     b = run_rollouts(PolicyBackend(two_per_turn, fmt), fmt, [(s, 2)], cfg, 1000, gamma=0.9)[0]
     assert len(a.turns) == 2 and len(b.turns) == 1
     assert a.reward == b.reward == pytest.approx(0.81)
+
+
+def test_rollout_counts_wasted_moves():
+    s = apply_move(SOLVED, "R2")
+    ep = run_rollouts(PolicyBackend(lambda m: "<moves>R2 U2 F</moves>", CharFormat()),
+                      CharFormat(), [(s, 1)], CubeEnvConfig(), 1000, gamma=0.9, waste_penalty=0.05)[0]
+    assert ep.solved and ep.moves == ["R2"] and ep.wasted_moves == 2
+    assert ep.reward == pytest.approx(0.9 - 0.10)
 
 
 # --- rollout -----------------------------------------------------------------

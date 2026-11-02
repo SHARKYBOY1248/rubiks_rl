@@ -59,6 +59,11 @@ class Episode:
     def moves_used(self) -> int:
         return len(self.moves)
 
+    @property
+    def wasted_moves(self) -> int:
+        """Moves written in a <moves> tag but not applied (stopped at solved / budget)."""
+        return sum(len(t.moves_sent) - len(t.moves_applied) for t in self.turns)
+
     def sequences(self) -> list[tuple[int, int]]:
         """[start, end) of each independent token sequence in `token_ids`:
         one per episode with full history, one per turn with markov history."""
@@ -150,6 +155,8 @@ def run_rollouts(
     greedy: bool = False,
     gamma: float = 0.99,
     format_error_reward: float = 0.0,
+    undo_penalty: float = 0.0,
+    waste_penalty: float = 0.0,
 ) -> list[Episode]:
     """Run one episode per (start_state, optimal_depth) in `starts`, all in lockstep."""
     if env_cfg.history not in ("full", "markov"):
@@ -163,7 +170,10 @@ def run_rollouts(
         for ep, sampled in zip(active, outputs):
             step_episode(ep, sampled, fmt, env_cfg)
     for ep in episodes:
-        ep.reward = episode_reward(ep.solved, ep.moves_used, ep.format_error, gamma, format_error_reward)
+        ep.reward = episode_reward(
+            ep.solved, ep.moves_used, ep.format_error, gamma, format_error_reward,
+            undos=ep.undos, wasted_moves=ep.wasted_moves,
+            undo_penalty=undo_penalty, waste_penalty=waste_penalty)
     return episodes
 
 

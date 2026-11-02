@@ -12,6 +12,10 @@ group_size: 8
 lr: 1.0e-5
 warmup_steps: 10
 kl_coef: 0.02
+gamma: 0.9
+format_error_reward: -0.1
+undo_penalty: 0.05
+waste_penalty: 0.05
 max_new_tokens: 256
 num_steps: 100
 

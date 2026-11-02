@@ -130,7 +130,8 @@ def main(argv=None):
     backend = HFBackend(model, fmt.pad_id, fmt.stop_ids, cfg.gen_batch_size)
     env_cfg = CubeEnvConfig(move_budget=cfg.move_budget, max_turns=cfg.max_turns, history=cfg.history,
                             puzzle=get_puzzle(cfg.puzzle))
-    reward_kw = dict(gamma=cfg.gamma, format_error_reward=cfg.format_error_reward)
+    reward_kw = dict(gamma=cfg.gamma, format_error_reward=cfg.format_error_reward,
+                     undo_penalty=cfg.undo_penalty, waste_penalty=cfg.waste_penalty)
 
     scrambler = load_scrambler(cfg.puzzle, cfg.scramble)
     test_set = load_or_create_test_set(cfg.test_set_path, scrambler, cfg.eval_depths)

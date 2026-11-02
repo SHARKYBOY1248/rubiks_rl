@@ -68,9 +68,10 @@ def select(test_set: list[dict], depths: list[int], n_per_depth: int) -> list[tu
 
 def evaluate(backend, fmt, starts: list[tuple[np.ndarray, int]], env_cfg: CubeEnvConfig,
              max_new_tokens: int, greedy: bool = True, temperature: float = 1.0,
-             gamma: float = 0.99, format_error_reward: float = 0.0) -> tuple[dict, list[Episode]]:
+             gamma: float = 0.99, format_error_reward: float = 0.0,
+             undo_penalty: float = 0.0, waste_penalty: float = 0.0) -> tuple[dict, list[Episode]]:
     episodes = run_rollouts(backend, fmt, starts, env_cfg, max_new_tokens, temperature, greedy,
-                            gamma, format_error_reward)
+                            gamma, format_error_reward, undo_penalty, waste_penalty)
     return {"overall": episode_stats(episodes), "per_depth": per_depth_stats(episodes)}, episodes
 
 
@@ -96,7 +97,8 @@ def eval_and_log(step: int, backend, fmt, starts, env_cfg: CubeEnvConfig, cfg, o
         t0 = time.time()
         result, eps = evaluate(backend, fmt, starts, env_cfg, cfg.max_new_tokens, greedy=greedy,
                                temperature=1.0, gamma=cfg.gamma,
-                               format_error_reward=cfg.format_error_reward)
+                               format_error_reward=cfg.format_error_reward,
+                               undo_penalty=cfg.undo_penalty, waste_penalty=cfg.waste_penalty)
         table_txt = format_eval_table(result, f"eval ({name}) at step {step}")
         print(table_txt)
         with open(out_dir / "eval.txt", "a") as f:

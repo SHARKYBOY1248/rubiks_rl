@@ -9,11 +9,18 @@ def episode_reward(
     format_error: bool,
     gamma: float = 0.99,
     format_error_reward: float = 0.0,
+    undos: int = 0,
+    wasted_moves: int = 0,
+    undo_penalty: float = 0.0,
+    waste_penalty: float = 0.0,
 ) -> float:
     """gamma ** moves_used if solved (discount per move, not per turn); otherwise 0,
-    or `format_error_reward` if the episode ended on a missing/invalid <moves> tag."""
-    if solved:
-        return gamma ** moves_used
+    or `format_error_reward` if the episode ended on a missing/invalid <moves> tag.
+
+    `undo_penalty` is subtracted once per immediate inverse (R then R'). `waste_penalty`
+    is subtracted once per move written in a tag but not applied (we stop at solved).
+    """
     if format_error:
         return format_error_reward
-    return 0.0
+    reward = (gamma ** moves_used) if solved else 0.0
+    return reward - undo_penalty * undos - waste_penalty * wasted_moves

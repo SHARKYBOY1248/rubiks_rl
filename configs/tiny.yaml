@@ -1,0 +1,30 @@
+# Tiny local test (laptop CPU/MPS): checks the whole loop runs and shows what it does.
+# Not expected to learn much in 20 steps; use overfit.yaml on a GPU for that.
+model_name: Qwen/Qwen3-0.6B
+enable_thinking: false # otherwise Qwen3 spends every token inside <think> and never writes <moves>
+out_dir: runs/tiny
+
+fixed_scrambles: 4     # 4 fixed depth-1 scrambles (one move from solved)
+start_depth: 1
+max_depth: 1
+batch_size: 4          # scrambles per step
+group_size: 8          # rollouts per scramble -> 32 episodes per step
+
+max_turns: 2
+max_new_tokens: 64
+micro_batch_size: 1
+gen_batch_size: 32
+
+# Gentle: a 2e-5 run with 4 rollouts per scramble collapsed into "R R R R ..." spam by step 20.
+lr: 5.0e-6
+warmup_steps: 5
+kl_coef: 0.05          # stronger pull back toward the original model
+num_steps: 20
+
+eval_interval: 10
+eval_depths: [1]
+eval_n_per_depth: 9
+sample_interval: 1     # write a few full episodes every step: runs/tiny/samples/
+num_samples: 4
+save_interval: 20
+wandb_project: null

@@ -16,14 +16,39 @@ python -m pytest -q tests      # first run builds the distance table (~20 s, cac
 
 ## What's here
 
-| File | What it does |
-|---|---|
-| `rubiks_rl/cube.py` | 2x2 simulator (24-sticker array, R/U/F moves), text rendering, move parsing |
-| `rubiks_rl/distances.py` | Exact distance-to-solved for all 3,674,160 states via BFS. Sample scrambles at an exact optimal depth, get optimal moves |
-| `rubiks_rl/env.py` | The multi-turn episode: system prompt, `<moves>` parsing, move budget, reward, full transcript |
-| `rubiks_rl/policies.py` | Any OpenAI-compatible endpoint as a policy (vLLM, OpenAI, OpenRouter...), plus random and oracle policies for sanity checks |
-| `scripts/eval_baseline.py` | Measures a model before training: solve rate per depth, mixed-group rate, moves over optimal, chunk sizes |
-| `scripts/show_rollout.py` | Prints transcripts from an eval run |
+```
+rubiks_rl/
+  puzzles/              WHAT is being solved (one file per puzzle)
+    base.py               PuzzleSpec: the interface every puzzle provides; shared <moves> parser
+    cube2x2.py            2x2 simulator (24 stickers, R/U/F), rendering, system prompt, PUZZLE spec
+    scramble.py           RandomWalkScrambler: depth = number of random moves (works for any puzzle)
+    cube2x2_bfs.py        exact distance-to-solved for all 3,674,160 2x2 states (optional extra
+                          that only small puzzles get: `scramble: exact`; never the reward)
+    __init__.py           registry: get_puzzle("2x2"), load_scrambler("2x2", "random_walk" | "exact")
+  env.py                THE RULES of an episode, for any puzzle: observations, move budget, turn limit
+  policies.py           API / random / oracle policies for baseline evals
+  rollout/              PLAYING episodes with an LLM
+    chat.py               token sequence built with the model's chat template
+    generation.py         generation backend (HF generate now, vLLM later)
+    episodes.py           batched multi-turn rollouts + token-level records (loss mask, per-turn states)
+  rl/                   THE ALGORITHM math (shared by GRPO and a future PPO)
+    rewards.py            gamma ** moves_used if solved
+    advantages.py         GRPOAdvantage, PPOAdvantage stub
+    loss.py               clipped policy loss + KL; value-loss slot
+    logprobs.py           padding episodes into tensors, per-token logprobs
+  training/             RUN INFRASTRUCTURE (shared by every train_*.py)
+    config.py             all knobs in one dataclass, YAML + CLI overrides
+    model.py              load the model (+LoRA) and the frozen reference
+    curriculum.py         scramble sampling by depth (scramble length, or exact optimal depth)
+    evaluation.py         held-out test set and per-depth eval
+    metrics.py            episode statistics
+    logger.py             metrics.jsonl / wandb, sample transcripts, checkpoints
+  train_grpo.py         entry point: the GRPO update + main loop
+scripts/
+  eval_baseline.py      measure a model before training (any OpenAI-compatible endpoint)
+  show_rollout.py       print transcripts from an eval run
+configs/                tiny / overfit / sanity / full training configs
+```
 
 ## Step 1: measure your base model
 
@@ -65,9 +90,100 @@ and falls off fast after that (2.5% at depth 2, under 1% at depth 3).
 - `--temperature -1` omits temperature for reasoning models that reject it.
 - Eval sets are fixed by `--seed`, so runs with the same seed see the same scrambles.
 
-## Next: the GRPO loop
+## Step 2: GRPO training
 
-`run_episode(policy, state, config)` returns the full transcript and reward, which is
-everything a GRPO step needs: run G episodes per scramble, compute group-relative
-advantages, and apply each episode's advantage to every assistant token in its
-transcript (prompt and environment tokens masked out).
+```sh
+python -m rubiks_rl.train_grpo --config configs/<name>.yaml [key=value ...]
+```
+
+Any `Config` field (`rubiks_rl/config.py`) can be overridden on the command line,
+e.g. `lr=5e-5 group_size=4 out_dir=runs/try2`. Runs write to `out_dir`:
+`metrics.jsonl` (plus wandb if installed; `wandb_project=null` disables it),
+`eval.txt` / `eval.jsonl`, `samples/*.txt` (full episodes as readable text),
+`checkpoints/stepNNNNNN/` (LoRA adapter + tokenizer + curriculum state).
+
+**0. Tiny local test (laptop).** Qwen3-0.6B (thinking off), 4 fixed depth-1
+scrambles x 8 rollouts, 20 steps, small learning rate. Only checks that the loop
+runs and lets you read what it does in `runs/tiny/samples/`; ~1 min/step on a laptop.
+
+```sh
+python -m rubiks_rl.train_grpo --config configs/tiny.yaml
+```
+
+**1. Overfit test (run this first on a GPU).** 8 fixed depth-1 scrambles, 8 rollouts each.
+Train solve rate should go to ~100% within tens of steps. If it doesn't, the
+pipeline is broken; check `samples/` before anything else.
+
+```sh
+python -m rubiks_rl.train_grpo --config configs/overfit.yaml
+```
+
+**2. Sanity run.** Curriculum limited to depths 1-2, Qwen2.5-0.5B-Instruct,
+32 scrambles x 8 rollouts per step. Expect depth 2 to unlock and both depths to
+climb; eval covers depths 1-3.
+
+```sh
+python -m rubiks_rl.train_grpo --config configs/sanity.yaml
+```
+
+**3. Full curriculum.** Depth 1 to 11 with Qwen2.5-1.5B-Instruct, unlocking the
+next depth when the rolling solve rate at the current max depth exceeds 80%.
+Greedy + temperature-1.0 eval on all depths every 100 steps.
+
+```sh
+python -m rubiks_rl.train_grpo --config configs/full.yaml
+```
+
+Evaluate a model without training (base model, or a checkpoint via `init_adapter`):
+
+```sh
+python -m rubiks_rl.train_grpo --config configs/full.yaml --eval-only
+python -m rubiks_rl.train_grpo --config configs/full.yaml --eval-only \
+    init_adapter=runs/full/checkpoints/step001000
+```
+
+### How it fits together
+
+| File | Role |
+|---|---|
+| `rollout/episodes.py` | Batched multi-turn episodes. Per episode: full token ids, loss mask (1 = model token), per-turn token spans + cube state + moves, moves used, solved, format error, reward, start depth. Same rules as `env.run_episode` (a test checks they agree) |
+| `rollout/chat.py` | Builds the token sequence incrementally with the model's chat template: env observations are user messages, replies are assistant messages |
+| `rollout/generation.py` | `GenerationBackend` protocol + `HFBackend` (batched `model.generate`, raw softmax sampling, returns the exact sampled ids). Swap in vLLM here |
+| `rl/rewards.py` | `gamma ** moves_used` if solved (per move), else 0; `format_error_reward` on a bad/missing tag |
+| `rl/advantages.py` | `AdvantageEstimator`; `GRPOAdvantage` (`normalize_std=False` = Dr. GRPO); `PPOAdvantage` stub for a per-turn critic |
+| `rl/loss.py` | Clipped policy loss + k3 KL to the reference, token mean over model tokens; value-loss slot for PPO |
+| `training/curriculum.py` | Samples scrambles by depth from the configured scramble source; unlocks depths on rolling solve rate; `FixedScrambles` for the overfit test |
+| `training/evaluation.py` | Held-out test set (`data/test_set_<puzzle>_<scramble>.json`, created once with a fixed seed) and per-depth eval: solve rate, moves, excess over the depth label, format errors |
+| `train_grpo.py` | Main loop: rollouts, advantages, skip all-equal groups, logp_old / logp_ref on the training model, K epochs x minibatches with gradient accumulation, logging, eval, checkpoints |
+
+Adding things later:
+
+- **A new puzzle** (e.g. 3x3): write `puzzles/cube3x3.py` with a `PUZZLE = PuzzleSpec(...)`,
+  register it in `puzzles/__init__.py`, and set `puzzle: 3x3` in the config. The default
+  curriculum (`scramble: random_walk`) only needs the puzzle's `random_scramble`, so no
+  solver is required.
+- **A new algorithm** (e.g. PPO): add `train_ppo.py` next to `train_grpo.py`, reusing
+  `rollout/`, `training/`, and `rl/` (fill in `PPOAdvantage` and the value-loss slot).
+
+Notes:
+
+- `history: markov` (default) gives the model only the system prompt and the current state
+  each turn, so every turn is its own short training sequence. `history: full` keeps the
+  whole chat as one growing sequence. Either way the reward and the GRPO advantage are per
+  episode and apply to every turn's tokens.
+- Curriculum depth (`scramble`): `random_walk` (default, any puzzle) labels a scramble by
+  how many random moves made it. That is an upper bound on the optimal solution: on the
+  2x2 it is exact up to 3 moves, still right ~75% of the time at 7, and saturates past ~10
+  (a fully random cube averages ~8.6 optimal moves). So `excess_moves` can be negative and
+  depths past ~10 are all "fully scrambled". `exact` (2x2 only) uses the BFS table to pick
+  scrambles by optimal depth. Neither ever enters the reward.
+- logp_old is recomputed by the training model on the exact sampled tokens, on the
+  same micro-batches used for the update, so the ratio is 1 before the first step.
+- With LoRA (default) the reference model is the same network with the adapter disabled.
+- Held-out states are excluded from training wherever they're under half of what the
+  sampler produces at that depth (depth 3 and up on the 2x2). Depths 1 and 2 have only
+  9 and 54 states, so the test set necessarily overlaps training there.
+- Memory: scoring computes a fp32 `[seq_len, vocab]` slice per sequence. Lower
+  `micro_batch_size` (and enable `gradient_checkpointing`) if you run out.
+- `lr` uses a linear warmup (`warmup_steps`): Adam's first steps move every LoRA weight
+  by about `lr`, and without warmup a 1e-4 first step shifted some token logprobs by >10 nats.

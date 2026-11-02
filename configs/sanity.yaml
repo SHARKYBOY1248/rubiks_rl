@@ -1,0 +1,18 @@
+# Sanity run: curriculum restricted to depths 1-2, small model, 32 scrambles/step.
+model_name: Qwen/Qwen2.5-0.5B-Instruct
+out_dir: runs/sanity
+
+start_depth: 1
+max_depth: 2
+batch_size: 32
+group_size: 8
+
+lr: 1.0e-5
+kl_coef: 0.02
+num_steps: 300
+
+eval_interval: 25
+eval_depths: [1, 2, 3]
+eval_n_per_depth: 50
+sample_interval: 25
+save_interval: 100

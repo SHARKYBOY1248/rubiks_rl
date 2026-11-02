@@ -34,10 +34,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from rubiks_rl.cube import render  # noqa: E402
-from rubiks_rl.distances import DistanceTable  # noqa: E402
 from rubiks_rl.env import CubeEnvConfig, run_episode  # noqa: E402
 from rubiks_rl.policies import openai_policy, oracle_policy, random_policy  # noqa: E402
+from rubiks_rl.puzzles.cube2x2 import render  # noqa: E402
+from rubiks_rl.puzzles.cube2x2_bfs import DistanceTable  # noqa: E402
 
 
 def main():

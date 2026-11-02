@@ -1,0 +1,22 @@
+# Overfit test: 8 fixed depth-1 scrambles. Solve rate should climb to ~100% quickly.
+# If it doesn't, something in the pipeline is broken; don't move on until it does.
+model_name: Qwen/Qwen2.5-0.5B-Instruct
+out_dir: runs/overfit
+
+fixed_scrambles: 8
+start_depth: 1
+max_depth: 1
+batch_size: 8          # each fixed scramble once per step
+group_size: 8
+
+lr: 1.0e-5
+warmup_steps: 10
+kl_coef: 0.02
+max_new_tokens: 256
+num_steps: 100
+
+eval_interval: 10
+eval_depths: [1]
+eval_n_per_depth: 9    # all 9 depth-1 states
+sample_interval: 10
+save_interval: 100

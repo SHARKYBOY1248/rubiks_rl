@@ -2,7 +2,7 @@
 
 - openai_policy: any OpenAI-compatible chat endpoint (OpenAI, a local vLLM
   server, OpenRouter, Together, ...). This is how you evaluate a base model.
-- random_policy / oracle_policy: sanity checks with known behavior.
+- random_policy / oracle_policy: sanity checks with known behavior (2x2 only).
 """
 
 from __future__ import annotations
@@ -12,8 +12,8 @@ import time
 
 import numpy as np
 
-from .cube import COLORS, FACES, MOVES
-from .distances import DistanceTable
+from .puzzles.cube2x2 import COLORS, FACES, MOVES, apply_move, is_solved
+from .puzzles.cube2x2_bfs import DistanceTable
 
 _FACE_LINE = re.compile(r"^([UFRBLD]): (\w) (\w) / (\w) (\w)$", re.MULTILINE)
 
@@ -35,7 +35,6 @@ def random_policy(rng: np.random.Generator, max_chunk: int = 3):
 def oracle_policy(table: DistanceTable, chunk: int = 2):
     """Plays optimal moves from the exact distance table, `chunk` moves per turn."""
     def policy(messages):
-        from .cube import apply_move, is_solved
         state = parse_state_from_prompt(messages[-1]["content"])
         moves = []
         for _ in range(chunk):

@@ -1,12 +1,12 @@
 import numpy as np
 import pytest
 
-from rubiks_rl.cube import (
+from rubiks_rl.puzzles.cube2x2 import (
     MOVES, SOLVED, apply_move, apply_moves, inverse_sequence, is_solved,
     parse_moves, random_scramble, render,
 )
-from rubiks_rl.distances import DistanceTable, decode, encode
-from rubiks_rl.env import CubeEnvConfig, extract_moves, run_episode
+from rubiks_rl.puzzles.cube2x2_bfs import DistanceTable, decode, encode
+from rubiks_rl.env import CubeEnvConfig, extract_moves, observation_text, run_episode
 from rubiks_rl.policies import oracle_policy, parse_state_from_prompt
 
 
@@ -73,9 +73,21 @@ def test_parse_and_extract():
     assert parse_moves("R U' F2") == ["R", "U'", "F2"]
     assert parse_moves("R, U") == ["R", "U"]
     assert parse_moves("R L") is None          # L is not allowed
+    all_faces = tuple(f + s for f in "RUFLBD" for s in ("", "'", "2"))
+    assert parse_moves("L B' D2", all_faces) == ["L", "B'", "D2"]
+    assert extract_moves("<moves>L B' D2</moves>", all_faces) == ["L", "B'", "D2"]
     assert parse_moves("") is None
     assert extract_moves("blah <moves>R</moves> then <moves>U2 F'</moves>") == ["U2", "F'"]
     assert extract_moves("no tag here, R U") is None
+
+
+def test_observation_ends_with_format_instruction():
+    text = observation_text(SOLVED, moves_used=0, move_budget=20)
+    assert text.endswith(
+        "Respond now with exactly one tag and nothing else.\n"
+        "Allowed moves: R R' R2 U U' U2 F F' F2\n"
+        "Example: <moves>R U' F2</moves>"
+    )
 
 
 def test_episode_stops_when_solved_mid_chunk():

@@ -1,0 +1,21 @@
+# Full curriculum: depth 1 -> 11, unlocking at > 80% rolling solve rate.
+model_name: Qwen/Qwen2.5-1.5B-Instruct
+out_dir: runs/full
+
+start_depth: 1
+max_depth: 11
+batch_size: 32
+group_size: 8
+
+lr: 1.0e-5
+kl_coef: 0.02
+num_steps: 3000
+micro_batch_size: 4
+gradient_checkpointing: true
+
+eval_interval: 100
+eval_depths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+eval_n_per_depth: 50
+eval_sampled: true
+sample_interval: 50
+save_interval: 200

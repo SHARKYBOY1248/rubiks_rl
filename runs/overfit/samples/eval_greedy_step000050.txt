@@ -1,0 +1,183 @@
+========================================================================
+depth=1 solved=True reward=0.9135 moves_used=9 turns=2 format_error=False illegal_move=False
+moves: R2 U2 F F' U U' U2 R R2
+
+[user]
+Current state:
+U: W B / W B
+F: G W / G W
+R: R R / R R
+B: Y B / Y B
+L: O O / O O
+D: Y G / Y G
+
+Moves used so far: 0 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>R2 U2 F F' U U' U2 R</moves>
+
+[user]
+Current state:
+U: W Y / W Y
+F: G B / G B
+R: R R / R R
+B: G B / G B
+L: O O / O O
+D: Y W / Y W
+
+Moves used so far: 8 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>R2 U2 F F' U U' U2 R</moves>
+
+[user]
+Solved.
+
+========================================================================
+depth=1 solved=True reward=0.9900 moves_used=1 turns=1 format_error=False illegal_move=False
+moves: R2
+
+[user]
+Current state:
+U: W Y / W Y
+F: G B / G B
+R: R R / R R
+B: G B / G B
+L: O O / O O
+D: Y W / Y W
+
+Moves used so far: 0 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>R2 U2 F F' U U' U2 R</moves>
+
+[user]
+Solved.
+
+========================================================================
+depth=1 solved=False reward=0.0000 moves_used=20 turns=3 format_error=False illegal_move=False
+moves: R2 U2 F F' U U' U2 R R2 U2 F F' U U' U2 R R2 U2 F F'
+
+[user]
+Current state:
+U: W W / W W
+F: R R / G G
+R: B B / R R
+B: O O / B B
+L: G G / O O
+D: Y Y / Y Y
+
+Moves used so far: 0 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>R2 U2 F F' U U' U2 R</moves>
+
+[user]
+Current state:
+U: W B / W O
+F: R W / G W
+R: B R / B R
+B: Y O / Y B
+L: G G / O O
+D: Y R / Y G
+
+Moves used so far: 8 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>R2 U2 F F' U U' U2 R</moves>
+
+[user]
+Current state:
+U: W Y / W Y
+F: R B / G O
+R: R R / B B
+B: G O / R B
+L: G G / O O
+D: Y W / Y W
+
+Moves used so far: 16 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>R2 U2 F F' U U' U2 R</moves>
+
+========================================================================
+depth=1 solved=False reward=0.0000 moves_used=20 turns=3 format_error=False illegal_move=False
+moves: R2 U2 F F' U U' U2 R R2 U2 F F' U U' U2 R R2 U2 F F'
+
+[user]
+Current state:
+U: W W / O O
+F: G G / G G
+R: W R / W R
+B: B B / B B
+L: O Y / O Y
+D: R R / Y Y
+
+Moves used so far: 0 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>R2 U2 F F' U U' U2 R</moves>
+
+[user]
+Current state:
+U: W B / O B
+F: G W / G O
+R: R R / W W
+B: Y B / R B
+L: O Y / O Y
+D: R G / Y G
+
+Moves used so far: 8 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>R2 U2 F F' U U' U2 R</moves>
+
+[user]
+Current state:
+U: W R / O Y
+F: G B / G B
+R: R W / R W
+B: G B / G B
+L: O Y / O Y
+D: R W / Y O
+
+Moves used so far: 16 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>R2 U2 F F' U U' U2 R</moves>

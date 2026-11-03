@@ -1,0 +1,147 @@
+========================================================================
+depth=1 solved=True reward=0.8000 moves_used=1 turns=1 format_error=False illegal_move=False
+moves: R'
+
+[user]
+Current state:
+U: W G / W G
+F: G Y / G Y
+R: R R / R R
+B: W B / W B
+L: O O / O O
+D: Y B / Y B
+
+Moves used so far: 0 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>R' U2 F</moves>
+
+[user]
+Solved.
+
+========================================================================
+depth=1 solved=True reward=0.7000 moves_used=1 turns=1 format_error=False illegal_move=False
+moves: R'
+
+[user]
+Current state:
+U: W G / W G
+F: G Y / G Y
+R: R R / R R
+B: W B / W B
+L: O O / O O
+D: Y B / Y B
+
+Moves used so far: 0 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+0 <moves>R' U U2 F F2</moves>
+
+[user]
+Solved.
+
+========================================================================
+depth=1 solved=False reward=-0.1000 moves_used=0 turns=1 format_error=True illegal_move=True
+moves: -
+
+[user]
+Current state:
+U: W W / W W
+F: O O / G G
+R: G G / R R
+B: R R / B B
+L: B B / O O
+D: Y Y / Y Y
+
+Moves used so far: 0 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>I</moves>
+
+========================================================================
+depth=1 solved=False reward=-0.1000 moves_used=8 turns=4 format_error=True illegal_move=False
+moves: R2 U2 R2 U2 F R' U2 F
+
+[user]
+Current state:
+U: W G / W G
+F: G Y / G Y
+R: R R / R R
+B: W B / W B
+L: O O / O O
+D: Y B / Y B
+
+Moves used so far: 0 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>R2 U2</moves>
+
+[user]
+Current state:
+U: B W / B W
+F: Y B / G W
+R: O O / R R
+B: G W / Y B
+L: R R / O O
+D: Y G / Y G
+
+Moves used so far: 2 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>R2 U2 F</moves>
+
+[user]
+Current state:
+U: G B / O R
+F: G W / G W
+R: G R / B O
+B: Y Y / B B
+L: R Y / O W
+D: O R / Y W
+
+Moves used so far: 5 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>R' U2 F</moves>
+
+[user]
+Current state:
+U: Y O / W O
+F: G W / R Y
+R: B Y / G B
+B: G B / R B
+L: R O / O W
+D: G R / Y W
+
+Moves used so far: 8 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+3 of 6

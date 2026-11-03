@@ -1,0 +1,111 @@
+========================================================================
+depth=1 solved=True reward=0.8500 moves_used=1 turns=1 format_error=False illegal_move=False
+moves: R2
+
+[user]
+Current state:
+U: W Y / W Y
+F: G B / G B
+R: R R / R R
+B: G B / G B
+L: O O / O O
+D: Y W / Y W
+
+Moves used so far: 0 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>R2 U2</moves>
+
+[user]
+Solved.
+
+========================================================================
+depth=1 solved=True reward=0.8000 moves_used=1 turns=1 format_error=False illegal_move=False
+moves: R2
+
+[user]
+Current state:
+U: W Y / W Y
+F: G B / G B
+R: R R / R R
+B: G B / G B
+L: O O / O O
+D: Y W / Y W
+
+Moves used so far: 0 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>R2 U2 F</moves>
+
+[user]
+Solved.
+
+========================================================================
+depth=1 solved=False reward=-0.1000 moves_used=3 turns=2 format_error=True illegal_move=False
+moves: R2 U2 F2
+
+[user]
+Current state:
+U: W G / W G
+F: G Y / G Y
+R: R R / R R
+B: W B / W B
+L: O O / O O
+D: Y B / Y B
+
+Moves used so far: 0 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+<moves>R2 U2 F2</moves>
+
+[user]
+Current state:
+U: B W / G Y
+F: W G / B Y
+R: O O / R R
+B: G W / Y B
+L: R R / O O
+D: W B / Y G
+
+Moves used so far: 3 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+3U2R=http:// solve the cube again in 5 moves
+
+========================================================================
+depth=1 solved=False reward=-0.1000 moves_used=0 turns=1 format_error=True illegal_move=False
+moves: -
+
+[user]
+Current state:
+U: W G / W G
+F: G Y / G Y
+R: R R / R R
+B: W B / W B
+L: O O / O O
+D: Y B / Y B
+
+Moves used so far: 0 of 20.
+
+Respond now with exactly one tag and nothing else.
+Allowed moves: R R' R2 U U' U2 F F' F2
+Example: <moves>R U' F2</moves>
+
+[assistant]
+_moves>R U' F2</moves>

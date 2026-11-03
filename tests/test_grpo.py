@@ -112,12 +112,24 @@ def test_rollout_reward_counts_moves_not_turns(table):
     assert a.reward == b.reward == pytest.approx(0.81)
 
 
-def test_rollout_counts_wasted_moves():
+def test_rollout_applies_full_tag_then_checks_solved():
     s = apply_move(SOLVED, "R2")
-    ep = run_rollouts(PolicyBackend(lambda m: "<moves>R2 U2 F</moves>", CharFormat()),
-                      CharFormat(), [(s, 1)], CubeEnvConfig(), 1000, gamma=0.9, waste_penalty=0.05)[0]
-    assert ep.solved and ep.moves == ["R2"] and ep.wasted_moves == 2
-    assert ep.reward == pytest.approx(0.9 - 0.10)
+    fmt = CharFormat()
+    extra = run_rollouts(PolicyBackend(lambda m: "<moves>R2 U2 F</moves>", fmt),
+                         fmt, [(s, 1)], CubeEnvConfig(max_turns=1), 1000, gamma=0.9)[0]
+    assert not extra.solved and extra.moves == ["R2", "U2", "F"] and extra.wasted_moves == 0
+    exact = run_rollouts(PolicyBackend(lambda m: "<moves>R2</moves>", fmt),
+                         fmt, [(s, 1)], CubeEnvConfig(), 1000, gamma=0.9)[0]
+    assert exact.solved and exact.moves == ["R2"] and exact.reward == pytest.approx(0.9)
+
+
+def test_rollout_counts_wasted_moves_at_budget():
+    s = apply_move(SOLVED, "R")
+    ep = run_rollouts(PolicyBackend(lambda m: "<moves>U U U</moves>", CharFormat()),
+                      CharFormat(), [(s, 1)], CubeEnvConfig(move_budget=2), 1000,
+                      gamma=0.9, waste_penalty=0.05)[0]
+    assert not ep.solved and ep.moves_used == 2 and ep.wasted_moves == 1
+    assert ep.reward == pytest.approx(-0.05)
 
 
 # --- rollout -----------------------------------------------------------------
@@ -331,8 +343,8 @@ def test_rollout_follows_the_configured_puzzle():
         assert ep.messages == ref.messages and ep.moves == ref.moves and ep.solved == ref.solved
         assert ep.messages[0]["content"] == "Turn the dial to 0."
         assert "Allowed moves: Xw Xw'" in ep.messages[1]["content"]
-    assert episodes[3].solved and episodes[3].moves == ["Xw"]                  # 4 -> 0
-    assert episodes[2].solved and episodes[2].moves_used == 4                  # 3 -> 4 3 4 | 0
+    assert episodes[3].solved and episodes[3].moves == ["Xw", "Xw'", "Xw"]     # 4 -> 0 -> 4 -> 0
+    assert episodes[2].solved and episodes[2].moves_used == 6                  # 3 -> 4 3 4 | 0 4 0
     # From 1: 2 1 2 | 3 2 3, then the 6-move budget is used up. In each turn the
     # 2nd move undoes the 1st and the 3rd undoes the 2nd.
     assert not episodes[0].solved and episodes[0].moves_used == 6 and episodes[0].undos == 4

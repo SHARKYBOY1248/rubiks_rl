@@ -90,9 +90,12 @@ def test_observation_ends_with_format_instruction():
     )
 
 
-def test_episode_stops_when_solved_mid_chunk():
+def test_episode_applies_full_tag_then_checks_solved():
     start = apply_move(SOLVED, "R")
-    r = run_episode(lambda msgs: "<moves>R' U U U U</moves>", start)
+    # R' would solve, but the rest of the tag still runs and unsolves.
+    r = run_episode(lambda msgs: "<moves>R' F</moves>", start, CubeEnvConfig(max_turns=1))
+    assert not r.solved and r.moves == ["R'", "F"]
+    r = run_episode(lambda msgs: "<moves>R'</moves>", start)
     assert r.solved and r.moves == ["R'"] and r.reward == 1.0
 
 

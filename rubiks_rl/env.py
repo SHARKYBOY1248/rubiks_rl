@@ -5,10 +5,10 @@ reasoning it likes followed by
 
     <moves>R U' F2</moves>
 
-containing one or more moves. The environment applies them in order,
-stopping as soon as the cube is solved, and sends back the new state.
-The episode ends when the cube is solved, the move budget or turn limit
-is used up, or the reply has no valid <moves> tag.
+containing one or more moves. The environment applies the whole tag (up to
+the move budget), then checks whether the cube is solved. The episode ends
+when the cube is solved after a tag, the move budget or turn limit is used
+up, or the reply has no valid <moves> tag.
 
 The model is just a function  messages -> reply text.  The rules of a turn
 live here and work for any puzzle (`CubeEnvConfig.puzzle`, default 2x2);
@@ -131,8 +131,6 @@ def run_episode(
                 break
             state = puzzle.apply_move(state, m)
             applied.append(m)
-            if puzzle.is_solved(state):
-                break
 
     solved = puzzle.is_solved(state)
     reward = 0.0

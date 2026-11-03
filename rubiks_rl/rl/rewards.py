@@ -18,7 +18,7 @@ def episode_reward(
     or `format_error_reward` if the episode ended on a missing/invalid <moves> tag.
 
     `undo_penalty` is subtracted once per immediate inverse (R then R'). `waste_penalty`
-    is subtracted once per move written in a tag but not applied (we stop at solved).
+    is subtracted once per move written in a tag but not applied (hit the move budget).
     """
     if format_error:
         return format_error_reward

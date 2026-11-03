@@ -3,7 +3,7 @@
 Steps many episodes in lockstep: each round, one generate() call for every
 episode still running, then each reply is applied to its cube. The episode
 rules mirror `env.run_episode` exactly (same prompt, observations, <moves>
-parsing, stop-when-solved-mid-chunk, move budget, turn limit); a test checks
+parsing, apply-whole-tag-then-check-solved, move budget, turn limit); a test checks
 both give identical results. `run_episode` stays the reference for API/oracle
 evals; this module adds what training needs: the exact sampled tokens, a loss
 mask, and per-turn token spans and cube states.
@@ -32,7 +32,7 @@ class Turn:
     end: int                   # one past its last model token
     state: np.ndarray          # cube state when the turn started (input for a future critic)
     moves_sent: list[str]      # moves in the <moves> tag ([] on a format error)
-    moves_applied: list[str]   # moves actually applied (stops when solved / out of budget)
+    moves_applied: list[str]   # moves actually applied (whole tag, unless out of budget)
     reply: str
     cut_off: bool = False      # hit max_new_tokens without an end-of-turn token
 
@@ -61,7 +61,7 @@ class Episode:
 
     @property
     def wasted_moves(self) -> int:
-        """Moves written in a <moves> tag but not applied (stopped at solved / budget)."""
+        """Moves written in a <moves> tag but not applied (hit the move budget)."""
         return sum(len(t.moves_sent) - len(t.moves_applied) for t in self.turns)
 
     def sequences(self) -> list[tuple[int, int]]:
@@ -119,8 +119,6 @@ def step_episode(ep: Episode, sampled: list[int], fmt, env_cfg: CubeEnvConfig) -
             ep.state = puzzle.apply_move(ep.state, m)
             ep.moves.append(m)
             turn.moves_applied.append(m)
-            if puzzle.is_solved(ep.state):
-                break
     ep.solved = puzzle.is_solved(ep.state)
 
     ep.done = (ep.solved or ep.format_error or len(ep.turns) >= env_cfg.max_turns

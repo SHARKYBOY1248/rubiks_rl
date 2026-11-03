@@ -49,8 +49,7 @@ def save_samples(path: Path, episodes: list[Episode], n: int, rng: np.random.Gen
     path.write_text("\n\n".join("=" * 72 + "\n" + format_episode(e) for e in picks) + "\n")
 
 
-def save_checkpoint(path: Path, model, tokenizer, sampler):
+def save_checkpoint(path: Path, model, tokenizer, sampler):  # tokenizer kept for call-site compatibility
     path.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(path)
-    tokenizer.save_pretrained(path)
     (path / "sampler.json").write_text(json.dumps(sampler.state_dict()))

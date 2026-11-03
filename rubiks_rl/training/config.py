@@ -49,9 +49,9 @@ class Config:
 
     # --- reward / environment ---
     gamma: float = 0.9                   # reward = gamma ** moves_used when solved
-    format_error_reward: float = -0.1    # missing/invalid <moves> tag (0 = same as an unsolved cube)
-    undo_penalty: float = 0.05           # subtracted per immediate inverse (R then R')
-    waste_penalty: float = 0.05          # subtracted per move written in a tag but not applied (budget)
+    format_error_reward: float = 0.0     # missing/invalid <moves> tag (0 = same as an unsolved cube)
+    undo_penalty: float = 0.0            # subtracted per immediate inverse (R then R')
+    waste_penalty: float = 0.0           # subtracted per move written in a tag but not applied (budget)
     move_budget: int = 20
     max_turns: int = 10
     history: str = "markov"              # markov: each turn sees only system prompt + current state; full: whole chat

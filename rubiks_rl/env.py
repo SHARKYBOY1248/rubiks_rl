@@ -32,12 +32,10 @@ _MOVES_TAG = re.compile(r"<moves>(.*?)</moves>", re.DOTALL | re.IGNORECASE)
 
 
 def format_instruction(legal_moves: tuple[str, ...]) -> str:
-    preferred = [m for m in ("R", "U'", "F2") if m in legal_moves]
-    example = preferred or [legal_moves[0]]
+    # No literal example move: small models copy it instead of reading the state.
     return (
-        "Respond now with exactly one tag and nothing else.\n"
-        f"Allowed moves: {' '.join(legal_moves)}\n"
-        f"Example: <moves>{' '.join(example)}</moves>"
+        "Respond now with exactly one <moves>...</moves> tag and nothing else.\n"
+        f"Allowed moves: {' '.join(legal_moves)}"
     )
 
 

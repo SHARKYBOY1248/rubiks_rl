@@ -84,10 +84,10 @@ def test_parse_and_extract():
 def test_observation_ends_with_format_instruction():
     text = observation_text(SOLVED, moves_used=0, move_budget=20)
     assert text.endswith(
-        "Respond now with exactly one tag and nothing else.\n"
-        "Allowed moves: R R' R2 U U' U2 F F' F2\n"
-        "Example: <moves>R U' F2</moves>"
+        "Respond now with exactly one <moves>...</moves> tag and nothing else.\n"
+        "Allowed moves: R R' R2 U U' U2 F F' F2"
     )
+    assert "R U' F2" not in text
 
 
 def test_episode_applies_full_tag_then_checks_solved():

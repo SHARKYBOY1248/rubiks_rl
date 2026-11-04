@@ -158,9 +158,7 @@ MOVES: only R, U and F turns are allowed, so the down-back-left corner never mov
 - R', U', F' = 90 degrees counterclockwise
 - R2, U2, F2 = 180 degrees
 
-EACH TURN: you will be shown the current state. Reply with exactly one tag containing the move or moves to apply next, in order, separated by spaces, for example:
-<moves>R U' F2</moves>
-You may give a single move or several. After they are applied you will see the new state and can continue. The episode ends as soon as the cube is solved. Solve it in as few total moves as you can.
+EACH TURN: you will be shown the current state. Reply with exactly one <moves>...</moves> tag containing the move or moves to apply next, in order, separated by spaces. You may give a single move or several. Every move in the tag is applied, then you see the new state and can continue, so do not add moves after the cube would be solved. Solve it in as few total moves as you can.
 
 You MUST include a <moves>...</moves> tag on every turn. Never refuse, never ask to continue, never explain why you cannot move. If you are unsure, guess a legal R/U/F sequence and put it in the tag."""
 

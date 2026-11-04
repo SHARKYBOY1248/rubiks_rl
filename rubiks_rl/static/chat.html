@@ -319,7 +319,8 @@
       $("meta-run").textContent = S.session.run;
       $("meta-ckpt").textContent = S.session.checkpoint;
       $("meta-model").textContent = S.session.model_name;
-      $("meta-adapter").textContent = S.session.has_adapter ? "base + LoRA (post-trained)" : "full checkpoint weights";
+      $("meta-adapter").textContent = S.session.checkpoint_dir === null ? "base model (no post-training)"
+        : S.session.has_adapter ? "base + LoRA (post-trained)" : "full checkpoint weights";
       $("system").value = S.session.system_prompt;
       $("moves-left").value = S.session.move_budget;
       $("move-budget").value = S.session.move_budget;

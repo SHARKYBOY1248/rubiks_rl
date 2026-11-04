@@ -2,6 +2,7 @@
 
     python -m rubiks_rl.chat --run runs/overfit
     python -m rubiks_rl.chat --run runs/overfit --checkpoint step000100
+    python -m rubiks_rl.chat --run runs/overfit --base     # same settings, no LoRA
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--run", required=True, help="run folder with config.yaml and checkpoints/")
     p.add_argument("--checkpoint", default=None,
                    help="checkpoint directory name (default: latest step* under checkpoints/)")
+    p.add_argument("--base", action="store_true",
+                   help="load only the base model from the run's config (no checkpoint)")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=7860)
     p.add_argument("--no-browser", action="store_true")
@@ -24,10 +27,12 @@ def main(argv: list[str] | None = None) -> None:
 
     from .chat_server import ChatSession, create_app
 
-    session = ChatSession.load(Path(args.run), args.checkpoint)
+    if args.base and args.checkpoint:
+        p.error("--base and --checkpoint are mutually exclusive")
+    session = ChatSession.load(Path(args.run), args.checkpoint, base=args.base)
     info = session.info()
     hist = info["history"].upper()
-    adapter = "base + LoRA" if info["has_adapter"] else "full weights"
+    adapter = "base only" if args.base else ("base + LoRA" if info["has_adapter"] else "full weights")
     print(f"Run        {info['run']}")
     print(f"Checkpoint {info['checkpoint']}  ({adapter})")
     print(f"Model      {info['model_name']}")

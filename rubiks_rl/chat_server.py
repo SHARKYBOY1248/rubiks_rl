@@ -118,7 +118,7 @@ def pack_cube(state: np.ndarray, puzzle) -> dict:
 
 
 class ChatSession:
-    def __init__(self, run_dir: Path, checkpoint: Path, cfg, puzzle, model, tokenizer, fmt, backend):
+    def __init__(self, run_dir: Path, checkpoint: Path | None, cfg, puzzle, model, tokenizer, fmt, backend):
         self.run_dir = run_dir
         self.checkpoint = checkpoint
         self.cfg = cfg
@@ -128,10 +128,11 @@ class ChatSession:
         self.fmt = fmt
         self.backend = backend
         self.lock = threading.Lock()
-        self.has_adapter = (checkpoint / "adapter_config.json").exists()
+        self.has_adapter = checkpoint is not None and (checkpoint / "adapter_config.json").exists()
 
     @classmethod
-    def load(cls, run_dir: str | Path, checkpoint: str | None = None) -> ChatSession:
+    def load(cls, run_dir: str | Path, checkpoint: str | None = None, base: bool = False) -> ChatSession:
+        """base=True ignores checkpoints and serves cfg.model_name as-is."""
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
         from .rollout.chat import ChatFormat
@@ -142,17 +143,17 @@ class ChatSession:
         if not cfg_path.exists():
             raise FileNotFoundError(f"no config.yaml in {run_dir}")
         cfg = load_config(cfg_path)
-        ckpt = resolve_checkpoint(run_dir, checkpoint)
+        ckpt = None if base else resolve_checkpoint(run_dir, checkpoint)
         puzzle = get_puzzle(cfg.puzzle)
         device = resolve_device(cfg.device)
         dtype = resolve_dtype(cfg.dtype, device)
-        print(f"Loading {cfg.model_name} on {device}  adapter={ckpt}")
+        print(f"Loading {cfg.model_name} on {device}  adapter={ckpt or 'none (base)'}")
         tokenizer = AutoTokenizer.from_pretrained(cfg.model_name)
         model = AutoModelForCausalLM.from_pretrained(cfg.model_name, dtype=dtype).to(device)
-        if (ckpt / "adapter_config.json").exists():
+        if ckpt is not None and (ckpt / "adapter_config.json").exists():
             from peft import PeftModel
             model = PeftModel.from_pretrained(model, str(ckpt), is_trainable=False)
-        elif (ckpt / "config.json").exists():
+        elif ckpt is not None and (ckpt / "config.json").exists():
             model = AutoModelForCausalLM.from_pretrained(str(ckpt), dtype=dtype).to(device)
         model.eval()
         fmt = ChatFormat(tokenizer, None if cfg.enable_thinking is None else {"enable_thinking": cfg.enable_thinking})
@@ -172,8 +173,8 @@ class ChatSession:
         return {
             "run": self.run_dir.name,
             "run_dir": str(self.run_dir),
-            "checkpoint": self.checkpoint.name,
-            "checkpoint_dir": str(self.checkpoint),
+            "checkpoint": self.checkpoint.name if self.checkpoint else "base",
+            "checkpoint_dir": str(self.checkpoint) if self.checkpoint else None,
             "model_name": cfg.model_name,
             "has_adapter": self.has_adapter,
             "history": cfg.history,

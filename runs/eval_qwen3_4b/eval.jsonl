@@ -1,0 +1,1 @@
+{"step": 0, "mode": "greedy", "overall": {"solve_rate": 0.0, "reward_mean": 0.0, "format_error_rate": 0.0, "illegal_move_rate": 0.0, "moves_used": 20.0, "turns": 7.0, "moves_per_turn": 3.0, "undo_rate": 0.0, "response_tokens": 9.0, "cut_off_rate": 0.0}, "per_depth": {"1": {"solve_rate": 0.0, "moves_used": 20.0, "format_error_rate": 0.0, "n": 9}}}

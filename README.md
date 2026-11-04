@@ -44,6 +44,9 @@ rubiks_rl/
     metrics.py            episode statistics
     logger.py             metrics.jsonl / wandb, sample transcripts, checkpoints
   train_grpo.py         entry point: the GRPO update + main loop
+  chat.py               open a browser chat with a finished run (base + LoRA)
+  chat_server.py        FastAPI: cube moves, exact observation prompt, generate
+  static/chat.html      2x2 net + freeform chat UI
 scripts/
   eval_baseline.py      measure a model before training (any OpenAI-compatible endpoint)
   show_rollout.py       print transcripts from an eval run
@@ -141,6 +144,23 @@ python -m rubiks_rl.train_grpo --config configs/full.yaml --eval-only
 python -m rubiks_rl.train_grpo --config configs/full.yaml --eval-only \
     init_adapter=runs/full/checkpoints/step001000
 ```
+
+## Chat with a trained run
+
+After a run has written `checkpoints/stepNNNNNN/` (LoRA adapter) and `config.yaml`:
+
+```sh
+python -m rubiks_rl.chat --run runs/overfit
+python -m rubiks_rl.chat --run runs/overfit --checkpoint step000100
+```
+
+This loads the **post-trained** policy (base model + that run's adapter), then opens a local page with:
+
+- a 2D cube you can turn with `R U F R' U' F' R2 U2 F2`
+- **Insert observation**, which copies the exact training user prompt for the current cube / moves-left / budget into the chat box (edit before sending)
+- **Apply last reply**, which reads the last `<moves>` tag and turns the cube
+- a freeform chat whose system prompt is whatever you put in the box
+- a large **Markov** vs **Full history** banner; Markov still *shows* the whole thread, but each send only gives the model the system prompt + the latest user message
 
 ### How it fits together
 

@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>rubiks_rl chat</title>
+  <style>
+    :root {
+      --bg: #12141a;
+      --panel: #1c2029;
+      --panel-2: #242a35;
+      --border: #343b48;
+      --text: #e8eaed;
+      --muted: #9aa3b2;
+      --markov: #c2410c;
+      --markov-bg: #3b1a0a;
+      --full: #1d4ed8;
+      --full-bg: #0f1f3d;
+      --accent: #e8c547;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+      font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif; }
+    button, textarea, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    .app { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
+    header.meta {
+      display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: baseline;
+      padding: 10px 16px; background: #0d0f14; border-bottom: 1px solid var(--border);
+      font-size: 13px; color: var(--muted);
+    }
+    header.meta strong { color: var(--text); font-weight: 650; }
+    .banner {
+      padding: 18px 20px 16px;
+      border-bottom: 4px solid currentColor;
+      display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;
+      justify-content: space-between;
+    }
+    .banner.markov { background: var(--markov-bg); color: #fdba74; }
+    .banner.full { background: var(--full-bg); color: #93c5fd; }
+    .banner-title {
+      font-size: 28px; font-weight: 800; letter-spacing: 0.14em;
+      text-transform: uppercase; line-height: 1.1; margin: 0 0 6px;
+    }
+    .banner p { margin: 0; max-width: 52rem; font-size: 15px; color: inherit; }
+    .banner select {
+      background: #0006; border: 1px solid currentColor; border-radius: 8px;
+      padding: 8px 10px; min-width: 160px;
+    }
+    .layout {
+      flex: 1; display: grid; grid-template-columns: minmax(320px, 420px) 1fr;
+      min-height: 0; overflow: hidden;
+    }
+    @media (max-width: 900px) {
+      html, body, .app { height: auto; min-height: 100%; overflow: auto; }
+      .layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(360px, 70vh); overflow: visible; }
+    }
+    .board { padding: 16px; overflow: auto; min-height: 0; }
+    .chatcol { padding: 16px; }
+    .board { border-right: 1px solid var(--border); background: #161920; }
+    h2 { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--muted); margin: 0 0 10px; }
+    .net {
+      display: grid;
+      grid-template-columns: repeat(8, 36px);
+      grid-template-rows: repeat(6, 36px);
+      gap: 3px;
+      margin: 8px 0 14px;
+      justify-content: center;
+    }
+    .sticker {
+      border-radius: 5px; border: 1px solid #0008;
+      box-shadow: inset 0 -2px 0 #0003;
+    }
+    .face-label {
+      display: flex; align-items: center; justify-content: center;
+      color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+    }
+    .moves {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 14px;
+    }
+    .moves button, .row button, .send-row button {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 10px; font-weight: 650;
+    }
+    .moves button:hover, .row button:hover, .send-row button:hover { border-color: var(--accent); }
+    .moves button:active { transform: translateY(1px); }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 10px; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+    input[type=number], input[type=text], textarea, select {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 10px;
+    }
+    input[type=number] { width: 88px; }
+    .primary { background: var(--accent) !important; color: #1a1404 !important; border-color: #c9a62a !important; }
+    .ghost { background: transparent; }
+    .status { min-height: 1.4em; color: var(--muted); font-size: 13px; margin: 4px 0 10px; }
+    .status.err { color: var(--danger); }
+    .render {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px; white-space: pre; color: #cdd6e4;
+      margin-bottom: 12px;
+    }
+    .solved-pill {
+      display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: 0.08em;
+      padding: 3px 8px; border-radius: 999px; margin-left: 8px; vertical-align: middle;
+    }
+    .solved-pill.yes { background: #14532d; color: #86efac; }
+    .solved-pill.no { background: #3f1d1d; color: #fca5a5; }
+    .chatcol { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+    details.system {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 10px; margin-bottom: 12px;
+    }
+    details.system summary { cursor: pointer; color: var(--muted); font-weight: 650; }
+    #system { width: 100%; min-height: 110px; margin-top: 8px; resize: vertical; }
+    #thread {
+      flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;
+      gap: 10px; padding: 4px 8px 12px 0;
+    }
+    #thread::-webkit-scrollbar { width: 10px; }
+    #thread::-webkit-scrollbar-thumb { background: #3d4656; border-radius: 6px; }
+    .msg { max-width: 92%; padding: 10px 12px; border-radius: 12px; white-space: pre-wrap;
+      word-break: break-word; }
+    .msg.user { align-self: flex-end; background: #2a3344; }
+    .msg.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); }
+    .msg .who { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--muted); margin-bottom: 4px; font-weight: 700; }
+    .compose { display: flex; flex-direction: column; gap: 8px; }
+    #compose { width: 100%; min-height: 72px; max-height: 140px; resize: vertical; overflow-y: auto; }
+    .send-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .send-row .grow { flex: 1; }
+    .hint { color: var(--muted); font-size: 12px; }
+    .gen-opts { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="meta">
+      <span>Run <strong id="meta-run">…</strong></span>
+      <span>Checkpoint <strong id="meta-ckpt">…</strong></span>
+      <span>Model <strong id="meta-model">…</strong></span>
+      <span id="meta-adapter"></span>
+    </header>
+    <section id="banner" class="banner markov">
+      <div>
+        <h1 class="banner-title" id="banner-title">Markov</h1>
+        <p id="banner-body"></p>
+      </div>
+      <label>History used on send
+        <select id="history"></select>
+      </label>
+    </section>
+    <div class="layout">
+      <aside class="board">
+        <h2>Cube <span id="solved-pill" class="solved-pill yes">SOLVED</span></h2>
+        <div class="net" id="net"></div>
+        <div class="hint" id="legend" style="margin:-6px 0 12px;text-align:center;"></div>
+        <div class="moves" id="move-pad"></div>
+        <div class="row">
+          <button type="button" id="btn-reset">Reset</button>
+          <label>Scramble depth
+            <input type="number" id="scramble-depth" min="0" value="1" />
+          </label>
+          <button type="button" id="btn-scramble">Scramble</button>
+        </div>
+        <div class="row">
+          <label>Moves left
+            <input type="number" id="moves-left" min="0" value="20" />
+          </label>
+          <label>Total moves allowed
+            <input type="number" id="move-budget" min="0" value="20" />
+          </label>
+        </div>
+        <div class="row">
+          <button type="button" class="primary" id="btn-obs">Insert observation</button>
+          <button type="button" id="btn-apply">Apply last reply</button>
+        </div>
+        <div class="status" id="board-status"></div>
+        <div class="render" id="render"></div>
+      </aside>
+      <main class="chatcol">
+        <h2>Chat</h2>
+        <details class="system" open>
+          <summary>System prompt (sent every turn; edit freely)</summary>
+          <textarea id="system"></textarea>
+        </details>
+        <div id="thread"></div>
+        <div class="compose">
+          <textarea id="compose" placeholder="Type a message, or insert the cube observation and edit it before sending."></textarea>
+          <div class="gen-opts">
+            <label>Temperature <input type="number" id="temperature" min="0" step="0.1" value="1" /></label>
+            <label>Max new tokens <input type="number" id="max-new" min="1" value="256" /></label>
+            <label style="flex-direction:row;align-items:center;gap:6px;">
+              <input type="checkbox" id="greedy" /> Greedy
+            </label>
+          </div>
+          <div class="send-row">
+            <button type="button" class="primary" id="btn-send">Send</button>
+            <button type="button" id="btn-clear">Clear chat</button>
+            <span class="hint grow">Ctrl/⌘ + Enter to send. Buttons only put text in this box — they never send.</span>
+          </div>
+          <div class="status" id="chat-status"></div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script>
+    const FACE_POS = {
+      U: [[1, 3], [1, 4], [2, 3], [2, 4]],
+      L: [[3, 1], [3, 2], [4, 1], [4, 2]],
+      F: [[3, 3], [3, 4], [4, 3], [4, 4]],
+      R: [[3, 5], [3, 6], [4, 5], [4, 6]],
+      B: [[3, 7], [3, 8], [4, 7], [4, 8]],
+      D: [[5, 3], [5, 4], [6, 3], [6, 4]],
+    };
+    const HISTORY_COPY = {
+      markov: "Each turn the model sees ONLY the system prompt + the latest user message. Earlier turns stay on screen for you. They are not sent.",
+      full: "Each turn the model sees the WHOLE chat so far (system prompt + every user and assistant message).",
+    };
+
+    const S = {
+      session: null,
+      cube: null,
+      messages: [],
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    async function api(path, body) {
+      const res = await fetch(path, {
+        method: body === undefined ? "GET" : "POST",
+        headers: body === undefined ? {} : { "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const d = data.detail;
+        const msg = typeof d === "string" ? d
+          : Array.isArray(d) ? d.map((x) => x.msg || JSON.stringify(x)).join("; ")
+          : (d && JSON.stringify(d)) || res.statusText;
+        throw new Error(msg);
+      }
+      return data;
+    }
+
+    function setStatus(el, msg, err) {
+      el.textContent = msg || "";
+      el.className = "status" + (err ? " err" : "");
+    }
+
+    function paintBanner(mode) {
+      const banner = $("banner");
+      banner.className = "banner " + (mode === "full" ? "full" : "markov");
+      $("banner-title").textContent = mode === "full" ? "Full history" : "Markov";
+      $("banner-body").textContent = HISTORY_COPY[mode] || HISTORY_COPY.markov;
+    }
+
+    function renderNet() {
+      const hex = S.session.sticker_hex;
+      const net = $("net");
+      net.innerHTML = "";
+      const cells = new Map();
+      for (const [face, coords] of Object.entries(FACE_POS)) {
+        coords.forEach(([r, c], i) => cells.set(r + "," + c, { face, i }));
+      }
+      for (let r = 1; r <= 6; r++) {
+        for (let c = 1; c <= 8; c++) {
+          const el = document.createElement("div");
+          const hit = cells.get(r + "," + c);
+          if (!hit) { net.appendChild(el); continue; }
+          el.className = "sticker";
+          const colorId = S.cube.faces[hit.face][hit.i];
+          el.style.background = hex[colorId];
+          el.title = hit.face + (hit.i + 1);
+          net.appendChild(el);
+        }
+      }
+      $("render").textContent = S.cube.render;
+      const pill = $("solved-pill");
+      pill.textContent = S.cube.solved ? "SOLVED" : "SCRAMBLED";
+      pill.className = "solved-pill " + (S.cube.solved ? "yes" : "no");
+    }
+
+    function setCube(cube) {
+      S.cube = cube;
+      renderNet();
+    }
+
+    function addMsg(role, content) {
+      S.messages.push({ role, content });
+      const el = document.createElement("div");
+      el.className = "msg " + role;
+      el.innerHTML = '<div class="who">' + role + "</div>";
+      el.appendChild(document.createTextNode(content));
+      $("thread").appendChild(el);
+      $("thread").scrollTop = $("thread").scrollHeight;
+    }
+
+    function lastAssistant() {
+      for (let i = S.messages.length - 1; i >= 0; i--) {
+        if (S.messages[i].role === "assistant") return S.messages[i].content;
+      }
+      return null;
+    }
+
+    async function applyMove(move) {
+      try {
+        setCube(await api("/api/move", { state: S.cube.state, move }));
+        setStatus($("board-status"), "Applied " + move);
+      } catch (e) { setStatus($("board-status"), e.message, true); }
+    }
+
+    async function boot() {
+      S.session = await api("/api/session");
+      $("meta-run").textContent = S.session.run;
+      $("meta-ckpt").textContent = S.session.checkpoint;
+      $("meta-model").textContent = S.session.model_name;
+      $("meta-adapter").textContent = S.session.has_adapter ? "base + LoRA (post-trained)" : "full checkpoint weights";
+      $("system").value = S.session.system_prompt;
+      $("moves-left").value = S.session.move_budget;
+      $("move-budget").value = S.session.move_budget;
+      $("temperature").value = S.session.temperature;
+      $("max-new").value = S.session.max_new_tokens;
+      const sel = $("history");
+      for (const mode of ["markov", "full"]) {
+        const opt = document.createElement("option");
+        opt.value = mode;
+        opt.textContent = mode === "markov" ? "Markov (current state only)" : "Full history (whole chat)";
+        sel.appendChild(opt);
+      }
+      sel.value = S.session.history;
+      sel.addEventListener("change", () => paintBanner(sel.value));
+      paintBanner(sel.value);
+
+      const pad = $("move-pad");
+      const preferred = ["R", "U", "F", "R'", "U'", "F'", "R2", "U2", "F2"];
+      const extra = S.session.legal_moves.filter((m) => !preferred.includes(m));
+      for (const move of preferred.concat(extra).filter((m) => S.session.legal_moves.includes(m))) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = move;
+        b.addEventListener("click", () => applyMove(move));
+        pad.appendChild(b);
+      }
+      const legend = $("legend");
+      legend.innerHTML = S.session.color_letters.split("").map((ch, i) =>
+        '<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:'
+        + S.session.sticker_hex[i] + ';vertical-align:middle;margin:0 4px 0 10px;border:1px solid #0006"></span>'
+        + ch).join("");
+      setCube(S.session.solved);
+    }
+
+    $("btn-reset").addEventListener("click", async () => {
+      try {
+        setCube(await api("/api/reset"));
+        setStatus($("board-status"), "Reset to solved");
+      } catch (e) { setStatus($("board-status"), e.message, true); }
+    });
+
+    $("btn-scramble").addEventListener("click", async () => {
+      try {
+        const out = await api("/api/scramble", { depth: Number($("scramble-depth").value) });
+        setCube(out);
+        setStatus($("board-status"), "Scramble: " + (out.scramble.join(" ") || "(none)"));
+      } catch (e) { setStatus($("board-status"), e.message, true); }
+    });
+
+    $("btn-obs").addEventListener("click", async () => {
+      try {
+        const out = await api("/api/observation", {
+          state: S.cube.state,
+          moves_left: Number($("moves-left").value),
+          move_budget: Number($("move-budget").value),
+        });
+        $("compose").value = out.text;
+        $("compose").focus();
+        $("compose").scrollTop = 0;
+        setStatus($("board-status"), "Observation copied into the chat box — edit it, then send.");
+      } catch (e) { setStatus($("board-status"), e.message, true); }
+    });
+
+    $("btn-apply").addEventListener("click", async () => {
+      const reply = lastAssistant();
+      if (!reply) { setStatus($("board-status"), "No assistant reply yet", true); return; }
+      try {
+        const left = Number($("moves-left").value);
+        const out = await api("/api/apply-reply", { state: S.cube.state, reply, moves_left: left });
+        setCube(out);
+        const remaining = Math.max(0, left - out.applied.length);
+        $("moves-left").value = remaining;
+        let msg = "Applied " + out.applied.join(" ") + " — moves left " + remaining;
+        if (out.skipped && out.skipped.length) {
+          msg += " (stopped at the budget; not applied: " + out.skipped.join(" ") + ")";
+        }
+        setStatus($("board-status"), msg);
+      } catch (e) { setStatus($("board-status"), e.message, true); }
+    });
+
+    $("btn-clear").addEventListener("click", () => {
+      S.messages = [];
+      $("thread").innerHTML = "";
+      setStatus($("chat-status"), "Chat cleared (cube unchanged)");
+    });
+
+    async function send() {
+      const text = $("compose").value.trim();
+      if (!text) { setStatus($("chat-status"), "Type or insert a message first", true); return; }
+      const history = $("history").value;
+      addMsg("user", text);
+      $("compose").value = "";
+      $("btn-send").disabled = true;
+      setStatus($("chat-status"), "Generating with " + (history === "full" ? "FULL HISTORY" : "MARKOV") + "…");
+      try {
+        const out = await api("/api/generate", {
+          system: $("system").value,
+          messages: S.messages,
+          history,
+          temperature: Number($("temperature").value),
+          max_new_tokens: Number($("max-new").value),
+          greedy: $("greedy").checked,
+        });
+        addMsg("assistant", out.reply);
+        setStatus($("chat-status"), "Used " + out.history.toUpperCase() +
+          (out.history === "markov" ? " — only system + last user message were sent." : " — the whole chat was sent."));
+      } catch (e) {
+        S.messages.pop();
+        $("thread").lastElementChild?.remove();
+        $("compose").value = text;
+        setStatus($("chat-status"), e.message, true);
+      } finally {
+        $("btn-send").disabled = false;
+      }
+    }
+
+    $("btn-send").addEventListener("click", send);
+    $("compose").addEventListener("keydown", (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
+        ev.preventDefault();
+        send();
+      }
+    });
+
+    boot().catch((e) => setStatus($("chat-status"), e.message, true));
+  </script>
+</body>
+</html>

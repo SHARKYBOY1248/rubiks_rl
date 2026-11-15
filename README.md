@@ -43,14 +43,17 @@ rubiks_rl/
     evaluation.py         held-out test set and per-depth eval
     metrics.py            episode statistics
     logger.py             metrics.jsonl / wandb, sample transcripts, checkpoints
+  sft/
+    build.py            shortest-undo chat jsonl from a BFS (no full distance table)
   train_grpo.py         entry point: the GRPO update + main loop
+  train_sft.py          teacher forcing; one microbatch of sequences is one Adam step
   chat.py               open a browser chat with a finished run (base + LoRA)
   chat_server.py        FastAPI: cube moves, exact observation prompt, generate
   static/chat.html      2x2 net + freeform chat UI
 scripts/
   eval_baseline.py      measure a model before training (any OpenAI-compatible endpoint)
   show_rollout.py       print transcripts from an eval run
-configs/                tiny / overfit / sanity / full training configs
+configs/                tiny / overfit / sanity / full, plus sft and grpo_from_sft
 ```
 
 ## Step 1: measure your base model
@@ -145,6 +148,55 @@ python -m rubiks_rl.train_grpo --config configs/full.yaml --eval-only \
     init_adapter=runs/full/checkpoints/step001000
 ```
 
+## Supervised fine-tuning, then GRPO
+
+Teacher forcing on shortest undos, then GRPO from that adapter. Each SFT
+example is one Markov turn: the system prompt, the cube at 0 moves used, and
+a single `<moves>` tag that undoes the scramble. Depths 1-6 come from a BFS
+out to the deepest requested depth (about 62k states visited through depth 6;
+about 50k of those are at depth 6). States
+that also sit in the held-out test set stay in the SFT data. Greedy eval still
+reads `data/test_set_2x2_exact.json`.
+
+```sh
+python -m rubiks_rl.sft.build --config configs/sft_data.yaml
+python -m rubiks_rl.train_sft --config configs/sft.yaml
+python -m rubiks_rl.train_grpo --config configs/grpo_from_sft.yaml
+```
+
+Same CLI overrides as GRPO (`lr=1e-4`, and so on). `sft.build` writes
+`data/sft/d1-6/train.jsonl` and `manifest.json` (seed, requested depths,
+per-depth counts, unique states found, examples written). `per_depth` is one
+int for every depth, or a map such as `{1: 8000, 6: 20000}`. A depth with
+fewer states than requested (depth 1 has 9) is repeated until the count is
+filled; a larger depth is sampled without repeating a state.
+
+`train_sft` is teacher forcing. The full reply is already in the row, and one
+forward pass scores every assistant token, including the end-of-turn token.
+System and user tokens stay in the pass and are masked out of the loss.
+`micro_batch_size` sequences are one Adam step here. GRPO still uses that knob
+only to slice a minibatch and accumulate gradients. With about 48,000 examples
+and `micro_batch_size: 4`, an epoch is about 12,000 Adam steps. `warmup_steps`
+is a linear warmup over those steps. `eval_interval` is counted in epochs
+(`1` = greedy eval at the end of every epoch) and `eval.txt` has the same
+columns as GRPO: depth, n, solve, moves, excess, fmt_err. Depth 1 has 9 states
+in the test file, so `n` is 9 there. A good checkpoint solves depth 1 in about
+one move (excess near 0) and is around 80% at depth 3.
+
+Checkpoints are the LoRA adapter and tokenizer at
+`runs/sft_qwen3/checkpoints/epoch0002/` (no `sampler.json`).
+
+`grpo_from_sft.yaml` keeps training that adapter. `kl_reference: init` loads a
+frozen copy of the SFT adapter as the KL target, with `kl_coef: 0.0001`.
+`scramble: exact` means depth is the optimal solution length, and
+`fixed_scrambles: 0` draws a new scramble every step. The curriculum still
+unlocks the next depth when the rolling solve rate at the current max depth
+exceeds 80%, from depth 1 up to 6. The run writes to `runs/grpo_from_sft`.
+Batch size, group size, learning rate,
+step count, move budget, Markov history, and the 50-step greedy eval stay at
+their `Config` defaults. The default `kl_reference: base` is unchanged: LoRA
+KL still targets the base model with the adapter off.
+
 ## Chat with a trained run
 
 After a run has written `checkpoints/stepNNNNNN/` (LoRA adapter) and `config.yaml`:
@@ -199,10 +251,13 @@ Notes:
   scrambles by optimal depth. Neither ever enters the reward.
 - logp_old is recomputed by the training model on the exact sampled tokens, on the
   same micro-batches used for the update, so the ratio is 1 before the first step.
-- With LoRA (default) the reference model is the same network with the adapter disabled.
-- Held-out states are excluded from training wherever they're under half of what the
+- With LoRA (default) the reference model is the same network with the adapter disabled
+  (`kl_reference: base`). `kl_reference: init` freezes a second copy of `init_adapter`
+  and uses that policy as the KL target, which is how GRPO continues from an SFT adapter.
+- Held-out states are excluded from GRPO sampling wherever they're under half of what the
   sampler produces at that depth (depth 3 and up on the 2x2). Depths 1 and 2 have only
-  9 and 54 states, so the test set necessarily overlaps training there.
+  9 and 54 states, so the test set necessarily overlaps GRPO there. SFT data keeps every
+  sampled state, including ones that also appear in the test set.
 - Memory: scoring computes a fp32 `[seq_len, vocab]` slice per sequence. Lower
   `micro_batch_size` (and enable `gradient_checkpointing`) if you run out.
 - `lr` uses a linear warmup (`warmup_steps`): Adam's first steps move every LoRA weight

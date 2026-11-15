@@ -4,3 +4,4 @@ __pycache__/
 .venv/
 runs/
 wandb/
+data/sft/

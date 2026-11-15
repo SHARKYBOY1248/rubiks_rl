@@ -1,0 +1,15 @@
+# GRPO continued from the SFT adapter. KL targets that adapter, not the base model.
+# Other knobs stay at Config defaults: batch 32, group 8, lr 1e-5, 2000 steps,
+# move budget 20, Markov history, greedy eval every 50 steps.
+model_name: Qwen/Qwen3-0.6B
+enable_thinking: false
+lora_rank: 32
+lora_alpha: 64
+init_adapter: runs/sft_qwen3/checkpoints/epoch0002
+kl_reference: init
+kl_coef: 0.0001
+scramble: exact          # depth = optimal solution length
+fixed_scrambles: 0       # a fresh scramble every step
+start_depth: 1
+max_depth: 6
+out_dir: runs/grpo_from_sft

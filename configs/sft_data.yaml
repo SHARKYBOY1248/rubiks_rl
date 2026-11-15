@@ -1,0 +1,7 @@
+# Shortest undos from a BFS out to depth 6 (~62k states). Not the full distance table.
+# per_depth is one int for every depth, or a map such as {1: 8000, 6: 20000}.
+out_dir: data/sft/d1-6
+depths: [1, 2, 3, 4, 5, 6]
+per_depth: 8000
+move_budget: 20
+seed: 0

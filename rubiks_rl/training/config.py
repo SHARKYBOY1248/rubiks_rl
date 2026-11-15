@@ -45,6 +45,7 @@ class Config:
     group_size: int = 8                  # rollouts per scramble (G)
     clip_eps: float = 0.2
     kl_coef: float = 0.02
+    kl_reference: str = "base"           # base | init. init = a frozen copy of init_adapter
     normalize_std: bool = True           # False = Dr. GRPO (A = R - mean)
 
     # --- reward / environment ---
@@ -96,6 +97,9 @@ class Config:
         if self.test_set_path is None:
             self.test_set_path = f"data/test_set_{self.puzzle}_{self.scramble}.json"
         assert self.ppo_epochs >= 1 and self.num_minibatches >= 1 and self.micro_batch_size >= 1
+        assert self.kl_reference in ("base", "init"), self.kl_reference
+        if self.kl_reference == "init" and not self.init_adapter:
+            raise ValueError("kl_reference 'init' requires init_adapter")
 
 
 def load_config(path: str | Path | None = None, overrides: list[str] | None = None) -> Config:

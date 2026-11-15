@@ -24,14 +24,22 @@ def resolve_dtype(name: str, device: torch.device) -> torch.dtype:
 
 
 def load_policy(cfg, device: torch.device):
-    """Returns (model, ref_model, tokenizer). With LoRA, ref_model is None and the
-    reference is the same model with its adapter disabled."""
+    """Returns (model, ref_model, tokenizer).
+
+    With LoRA and kl_reference 'base' (the default), ref_model is None and
+    reference() is the same model with its adapter disabled. kl_reference 'init'
+    loads a second frozen copy of init_adapter and returns that as ref_model,
+    so the KL target is the SFT policy rather than the base model.
+    """
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     dtype = resolve_dtype(cfg.dtype, device)
     tokenizer = AutoTokenizer.from_pretrained(cfg.model_name)
     model = AutoModelForCausalLM.from_pretrained(cfg.model_name, dtype=dtype).to(device)
     ref_model = None
+    kl_reference = getattr(cfg, "kl_reference", "base")
+    if kl_reference not in ("base", "init"):
+        raise ValueError(f"kl_reference must be 'base' or 'init', got {kl_reference!r}")
     if cfg.use_lora:
         from peft import LoraConfig, PeftModel, get_peft_model
         if cfg.init_adapter:
@@ -40,7 +48,16 @@ def load_policy(cfg, device: torch.device):
             lora = LoraConfig(r=cfg.lora_rank, lora_alpha=cfg.lora_alpha, lora_dropout=0.0,
                               target_modules=cfg.lora_target_modules, task_type="CAUSAL_LM")
             model = get_peft_model(model, lora)
+        if kl_reference == "init":
+            if not cfg.init_adapter:
+                raise ValueError("kl_reference 'init' requires init_adapter")
+            print(f"KL reference: frozen copy of {cfg.init_adapter}", flush=True)
+            frozen = AutoModelForCausalLM.from_pretrained(cfg.model_name, dtype=dtype).to(device)
+            ref_model = PeftModel.from_pretrained(frozen, cfg.init_adapter, is_trainable=False)
+            ref_model.eval().requires_grad_(False)
     else:
+        if kl_reference == "init":
+            raise ValueError("kl_reference 'init' requires use_lora")
         ref_model = AutoModelForCausalLM.from_pretrained(cfg.model_name, dtype=dtype).to(device)
         ref_model.eval().requires_grad_(False)
     if cfg.gradient_checkpointing:

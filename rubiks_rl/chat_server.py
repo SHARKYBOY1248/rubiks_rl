@@ -7,6 +7,7 @@ path uses ChatFormat + HFBackend so prompts match training.
 from __future__ import annotations
 
 import threading
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -27,23 +28,163 @@ STICKER_HEX = {
     "Y": "#f1c40f",
 }
 
+# GRPO adapters from runs/grpo_from_sft. Weights stay in the Hub cache, not the git repo.
+GRPO_ADAPTER_REPO = "sharkyboy1248/rubiks-grpo-qwen3"
 
-def resolve_checkpoint(run_dir: Path, checkpoint: str | None = None) -> Path:
-    """Latest `checkpoints/stepNNNNNN`, or a named/absolute checkpoint directory."""
+
+@dataclass(frozen=True)
+class CheckpointSpec:
+    """A checkpoint directory on disk, or a LoRA subfolder in the private GRPO repo."""
+
+    name: str
+    path: Path | None = None
+    hub_repo: str | None = None
+    subfolder: str | None = None
+
+    def __post_init__(self) -> None:
+        local = self.path is not None
+        remote = self.hub_repo is not None
+        if local == remote:
+            raise ValueError("checkpoint must be either a local directory or a Hub subfolder")
+        if remote and not self.subfolder:
+            raise ValueError("Hub checkpoint needs a subfolder")
+
+    def __str__(self) -> str:
+        if self.hub_repo:
+            return f"{self.hub_repo}/{self.subfolder}"
+        return str(self.path)
+
+    def is_lora(self) -> bool:
+        if self.hub_repo:
+            return True
+        return self.path is not None and (self.path / "adapter_config.json").exists()
+
+
+def _hf_token() -> str | None:
+    from huggingface_hub import get_token
+    return get_token()
+
+
+def _private_repo_error(step: str, *, logged_in: bool) -> RuntimeError:
+    where = (
+        f"Checkpoint {step} is not on disk. "
+        f"GRPO adapters that are not in the run directory load from the private Hugging Face repo "
+        f"{GRPO_ADAPTER_REPO} (subfolder {step}). "
+    )
+    if logged_in:
+        why = (
+            "A Hugging Face token is already saved, but it cannot read that private repo. "
+            "The Hub returns 404 in that case. "
+            "`hf auth login` leaves the current token in place. "
+            "Run `hf auth login --force` and approve access to your private repos."
+        )
+    else:
+        why = (
+            "You are not logged in to Hugging Face. "
+            "Run `hf auth login` with a token that has read access to that repo."
+        )
+    return RuntimeError(where + why)
+
+
+def _require_hub_login(step: str) -> None:
+    if _hf_token():
+        return
+    raise _private_repo_error(step, logged_in=False)
+
+
+def _is_transport_error(exc: BaseException) -> bool:
+    return exc.__class__.__module__.startswith("httpx") and exc.__class__.__name__ in {
+        "ConnectError", "ConnectTimeout", "ReadTimeout", "ProxyError", "NetworkError", "TimeoutException",
+    }
+
+
+def _caused_by_private_repo(exc: BaseException) -> bool:
+    from huggingface_hub.errors import GatedRepoError, RepositoryNotFoundError
+
+    current: BaseException | None = exc
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, (RepositoryNotFoundError, GatedRepoError)):
+            return True
+        status = getattr(getattr(current, "response", None), "status_code", None)
+        if status in (401, 403):
+            return True
+        current = current.__cause__
+    return False
+
+
+def ensure_hub_access(spec: CheckpointSpec) -> None:
+    """Confirm the private repo is readable. This does not download adapter weights."""
+    if spec.hub_repo is None:
+        return
+    from huggingface_hub import HfApi
+    from huggingface_hub.errors import GatedRepoError, HfHubHTTPError, RepositoryNotFoundError
+
+    try:
+        info = HfApi(token=_hf_token()).model_info(spec.hub_repo)
+    except (RepositoryNotFoundError, GatedRepoError) as exc:
+        raise _private_repo_error(spec.subfolder or spec.name, logged_in=True) from exc
+    except HfHubHTTPError as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if status in (401, 403, 404):
+            raise _private_repo_error(spec.subfolder or spec.name, logged_in=True) from exc
+        raise
+    except Exception as exc:
+        if _is_transport_error(exc):
+            return
+        raise
+    names = {getattr(sibling, "rfilename", None) for sibling in (getattr(info, "siblings", None) or [])}
+    needed = f"{spec.subfolder}/adapter_config.json"
+    if names and needed not in names:
+        raise FileNotFoundError(f"No {needed} in {spec.hub_repo}.")
+
+
+def resolve_checkpoint(run_dir: Path, checkpoint: str | None = None) -> CheckpointSpec:
+    """Latest local `checkpoints/step*`, a named directory, or a private Hub subfolder.
+
+    A name that is not a directory on disk resolves to
+    ``sharkyboy1248/rubiks-grpo-qwen3/<step>``. Loading uses
+    ``PeftModel.from_pretrained(model, repo, subfolder=step)``. The repo is
+    private, so a missing local folder raises when Hugging Face has no token.
+    """
     root = run_dir / "checkpoints"
     if checkpoint:
         p = Path(checkpoint)
-        candidates = [p, root / checkpoint, run_dir / checkpoint]
-        for c in candidates:
+        for c in (p, root / checkpoint, run_dir / checkpoint):
             if c.is_dir():
-                return c.resolve()
-        raise FileNotFoundError(f"checkpoint not found: {checkpoint}")
+                return CheckpointSpec(name=c.name, path=c.resolve())
+        step = p.name
+        if not step or step in (".", ".."):
+            raise FileNotFoundError(f"checkpoint not found: {checkpoint}")
+        _require_hub_login(step)
+        return CheckpointSpec(name=step, hub_repo=GRPO_ADAPTER_REPO, subfolder=step)
     if not root.is_dir():
-        raise FileNotFoundError(f"no checkpoints directory in {run_dir}")
+        raise FileNotFoundError(
+            f"no checkpoints directory in {run_dir}. "
+            f"Pass --checkpoint stepNNNNNN to load an adapter from {GRPO_ADAPTER_REPO}/<step>."
+        )
     steps = sorted(p for p in root.iterdir() if p.is_dir() and p.name.startswith("step"))
     if not steps:
         raise FileNotFoundError(f"no step* checkpoints in {root}")
-    return steps[-1]
+    latest = steps[-1]
+    return CheckpointSpec(name=latest.name, path=latest.resolve())
+
+
+def load_lora(model, spec: CheckpointSpec):
+    """Attach a finished adapter. Hub checkpoints pass ``subfolder`` to PEFT."""
+    from peft import PeftModel
+
+    try:
+        if spec.hub_repo:
+            return PeftModel.from_pretrained(
+                model, spec.hub_repo, subfolder=spec.subfolder, is_trainable=False,
+            )
+        return PeftModel.from_pretrained(model, str(spec.path), is_trainable=False)
+    except Exception as exc:
+        if spec.hub_repo and _caused_by_private_repo(exc):
+            raise _private_repo_error(spec.subfolder or spec.name, logged_in=True) from exc
+        raise
 
 
 def parse_state(raw: list[int], n: int = 24) -> np.ndarray:
@@ -118,7 +259,7 @@ def pack_cube(state: np.ndarray, puzzle) -> dict:
 
 
 class ChatSession:
-    def __init__(self, run_dir: Path, checkpoint: Path | None, cfg, puzzle, model, tokenizer, fmt, backend):
+    def __init__(self, run_dir: Path, checkpoint: CheckpointSpec | None, cfg, puzzle, model, tokenizer, fmt, backend):
         self.run_dir = run_dir
         self.checkpoint = checkpoint
         self.cfg = cfg
@@ -128,7 +269,7 @@ class ChatSession:
         self.fmt = fmt
         self.backend = backend
         self.lock = threading.Lock()
-        self.has_adapter = checkpoint is not None and (checkpoint / "adapter_config.json").exists()
+        self.has_adapter = checkpoint.is_lora() if checkpoint is not None else False
 
     @classmethod
     def load(cls, run_dir: str | Path, checkpoint: str | None = None, base: bool = False) -> ChatSession:
@@ -144,17 +285,18 @@ class ChatSession:
             raise FileNotFoundError(f"no config.yaml in {run_dir}")
         cfg = load_config(cfg_path)
         ckpt = None if base else resolve_checkpoint(run_dir, checkpoint)
+        if ckpt is not None and ckpt.hub_repo:
+            ensure_hub_access(ckpt)
         puzzle = get_puzzle(cfg.puzzle)
         device = resolve_device(cfg.device)
         dtype = resolve_dtype(cfg.dtype, device)
         print(f"Loading {cfg.model_name} on {device}  adapter={ckpt or 'none (base)'}")
         tokenizer = AutoTokenizer.from_pretrained(cfg.model_name)
         model = AutoModelForCausalLM.from_pretrained(cfg.model_name, dtype=dtype).to(device)
-        if ckpt is not None and (ckpt / "adapter_config.json").exists():
-            from peft import PeftModel
-            model = PeftModel.from_pretrained(model, str(ckpt), is_trainable=False)
-        elif ckpt is not None and (ckpt / "config.json").exists():
-            model = AutoModelForCausalLM.from_pretrained(str(ckpt), dtype=dtype).to(device)
+        if ckpt is not None and ckpt.is_lora():
+            model = load_lora(model, ckpt)
+        elif ckpt is not None and ckpt.path is not None and (ckpt.path / "config.json").exists():
+            model = AutoModelForCausalLM.from_pretrained(str(ckpt.path), dtype=dtype).to(device)
         model.eval()
         fmt = ChatFormat(tokenizer, None if cfg.enable_thinking is None else {"enable_thinking": cfg.enable_thinking})
         backend = HFBackend(model, fmt.pad_id, fmt.stop_ids, batch_size=1)

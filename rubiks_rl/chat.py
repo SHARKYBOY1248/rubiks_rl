@@ -2,7 +2,13 @@
 
     python -m rubiks_rl.chat --run runs/overfit
     python -m rubiks_rl.chat --run runs/overfit --checkpoint step000100
+    python -m rubiks_rl.chat --run runs/grpo_from_sft --checkpoint step001000
     python -m rubiks_rl.chat --run runs/overfit --base     # same settings, no LoRA
+
+A checkpoint directory under the run is loaded from disk. A checkpoint name
+that is not on disk is the matching subfolder of the private repo
+sharkyboy1248/rubiks-grpo-qwen3 (log in with `hf auth login`). --base loads
+the base model and no adapter.
 """
 
 from __future__ import annotations
@@ -15,9 +21,11 @@ from pathlib import Path
 
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--run", required=True, help="run folder with config.yaml and checkpoints/")
+    p.add_argument("--run", required=True, help="run folder with config.yaml")
     p.add_argument("--checkpoint", default=None,
-                   help="checkpoint directory name (default: latest step* under checkpoints/)")
+                   help="local checkpoints/<name>, or a subfolder of "
+                        "sharkyboy1248/rubiks-grpo-qwen3 when that folder is not on disk "
+                        "(default: latest local step*)")
     p.add_argument("--base", action="store_true",
                    help="load only the base model from the run's config (no checkpoint)")
     p.add_argument("--host", default="127.0.0.1")

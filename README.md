@@ -204,7 +204,18 @@ After a run has written `checkpoints/stepNNNNNN/` (LoRA adapter) and `config.yam
 ```sh
 python -m rubiks_rl.chat --run runs/overfit
 python -m rubiks_rl.chat --run runs/overfit --checkpoint step000100
+python -m rubiks_rl.chat --run runs/grpo_from_sft --checkpoint step001000
 ```
+
+Overfit checkpoints still load from `runs/<run>/checkpoints/step000100/`. The GRPO
+adapters are not in the git repo. A checkpoint name that is not on disk loads
+from the private model repo `sharkyboy1248/rubiks-grpo-qwen3/<step>`
+(`step000200`, `step000400`, `step000600`, `step000800`, `step001000`) via
+`PeftModel.from_pretrained(..., subfolder=step)`. Log in with `hf auth login`
+using a token that can read that private repo. If `hf auth login` says you are
+already logged in and the Hub still returns 404, the saved token has no read
+access: run `hf auth login --force`. Weights stay in the Hugging Face cache.
+`--base` still loads the base model with no adapter.
 
 This loads the **post-trained** policy (base model + that run's adapter), then opens a local page with:
 

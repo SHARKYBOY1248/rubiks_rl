@@ -60,6 +60,25 @@ def extract_moves(reply: str, legal_moves: tuple[str, ...] = TWO_BY_TWO.legal_mo
     return parse_moves(tags[-1], legal_moves)
 
 
+def moves_from_reply(
+    reply: str,
+    legal_moves: tuple[str, ...] = TWO_BY_TWO.legal_moves,
+    strict: bool = False,
+) -> list[str] | None:
+    """Moves to apply from one reply.
+
+    The lenient parse reads the last tag wherever it sits. The strict parse,
+    used by the one-move training run, accepts the reply only when stripping
+    it leaves exactly one tag.
+    """
+    if not strict:
+        return extract_moves(reply, legal_moves)
+    match = _MOVES_TAG.fullmatch((reply or "").strip())
+    if match is None:
+        return None
+    return parse_moves(match.group(1), legal_moves)
+
+
 @dataclass
 class EpisodeResult:
     solved: bool
@@ -89,6 +108,7 @@ class CubeEnvConfig:
     max_turns: int = 10         # max model replies per episode
     history: str = "full"       # "full": whole chat each turn; "markov": only the current state
     length_bonus: float = 0.0   # reward = 1 + length_bonus * (unused budget fraction) when solved
+    strict_format: bool = False # reply must be exactly one <moves> tag, after stripping whitespace
     puzzle: PuzzleSpec = TWO_BY_TWO
 
 
@@ -119,7 +139,7 @@ def run_episode(
         transcript.append({"role": "assistant", "content": reply})
         turns += 1
 
-        moves = extract_moves(reply, puzzle.legal_moves)
+        moves = moves_from_reply(reply, puzzle.legal_moves, cfg.strict_format)
         if moves is None:
             format_error = True
             break

@@ -104,6 +104,22 @@ def test_format_error_ends_episode():
     assert not r.solved and r.format_error and r.turns == 1 and r.reward == 0
 
 
+def test_strict_format_rejects_text_outside_the_tag():
+    start = apply_move(SOLVED, "R")
+    dirty = "ok\n<moves>R'</moves>\n"
+    loose = run_episode(lambda msgs: dirty, start, CubeEnvConfig(max_turns=1))
+    assert loose.solved and loose.moves == ["R'"]
+    strict = CubeEnvConfig(max_turns=1, strict_format=True)
+    bad = run_episode(lambda msgs: dirty, start, strict)
+    assert bad.format_error and not bad.solved and bad.moves == []
+    good = run_episode(lambda msgs: "  <moves>R'</moves>  ", start, strict)
+    assert good.solved and good.moves == ["R'"]
+    illegal = run_episode(lambda msgs: "<moves>R L</moves>", start, strict)
+    assert illegal.format_error and not illegal.solved
+    two = run_episode(lambda msgs: "<moves>R'</moves><moves>U</moves>", start, strict)
+    assert two.format_error and not two.solved
+
+
 def test_move_budget():
     cfg = CubeEnvConfig(move_budget=5, max_turns=10)
     r = run_episode(lambda msgs: "<moves>U U2</moves>", apply_move(SOLVED, "R"), cfg)

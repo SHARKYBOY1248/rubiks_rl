@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..env import _MOVES_TAG, CubeEnvConfig, extract_moves, observation_text
+from ..env import _MOVES_TAG, CubeEnvConfig, moves_from_reply, observation_text
 from ..rl.rewards import episode_reward
 from .generation import GenerationBackend
 
@@ -105,10 +105,13 @@ def step_episode(ep: Episode, sampled: list[int], fmt, env_cfg: CubeEnvConfig) -
     ep.turns.append(turn)
 
     puzzle = env_cfg.puzzle
-    moves = extract_moves(reply, puzzle.legal_moves)
+    moves = moves_from_reply(reply, puzzle.legal_moves, env_cfg.strict_format)
     if moves is None:
         ep.format_error = True
-        ep.illegal_move = _MOVES_TAG.search(reply) is not None
+        if env_cfg.strict_format:
+            ep.illegal_move = _MOVES_TAG.fullmatch((reply or "").strip()) is not None
+        else:
+            ep.illegal_move = _MOVES_TAG.search(reply or "") is not None
     else:
         turn.moves_sent = moves
         for m in moves:

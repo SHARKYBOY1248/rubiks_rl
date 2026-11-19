@@ -8,9 +8,24 @@ were sampled, so training scores the same tokens the policy produced.
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Callable, Protocol
 
 import torch
+
+
+def trim_to_stop_string(token_ids: list[int], decode: Callable[[list[int]], str], stop: str) -> list[int]:
+    """Shortest prefix of `token_ids` whose decode contains `stop`.
+
+    The prefix is the tokens the model actually sampled, so logprobs still
+    match. Tokens after the stop string are dropped. If `stop` never appears,
+    the ids are returned unchanged.
+    """
+    if not stop or not token_ids:
+        return list(token_ids)
+    for end in range(1, len(token_ids) + 1):
+        if stop in decode(token_ids[:end]):
+            return list(token_ids[:end])
+    return list(token_ids)
 
 
 class GenerationBackend(Protocol):
@@ -30,11 +45,16 @@ class HFBackend:
     """Batched `model.generate` with left padding. Samples from the raw softmax
     (no top-k / top-p / repetition penalty), matching how logprobs are scored."""
 
-    def __init__(self, model, pad_id: int, stop_ids: set[int], batch_size: int = 64):
+    def __init__(self, model, pad_id: int, stop_ids: set[int], batch_size: int = 64,
+                 tokenizer=None, stop_string: str = "</moves>"):
         self.model = model
         self.pad_id = pad_id
         self.stop_ids = set(stop_ids)
         self.batch_size = batch_size
+        # Without a tokenizer the string stop is off, so callers that only
+        # pass eos ids keep the previous behavior.
+        self.tokenizer = tokenizer
+        self.stop_string = stop_string if tokenizer is not None else ""
 
     def generation_config(self, max_new_tokens: int, temperature: float, greedy: bool):
         from transformers import GenerationConfig
@@ -69,10 +89,16 @@ class HFBackend:
             input_ids[row, width - len(p):] = torch.tensor(p)
             attention_mask[row, width - len(p):] = 1
 
+        config = self.generation_config(max_new_tokens, temperature, greedy)
+        extra = {}
+        if self.stop_string:
+            config.stop_strings = [self.stop_string]
+            extra["tokenizer"] = self.tokenizer
         seqs = self.model.generate(
             input_ids=input_ids.to(device),
             attention_mask=attention_mask.to(device),
-            generation_config=self.generation_config(max_new_tokens, temperature, greedy),
+            generation_config=config,
+            **extra,
         )
         results = []
         for row in seqs[:, width:].tolist():
@@ -80,5 +106,8 @@ class HFBackend:
                 if tok in self.stop_ids:
                     row = row[:j + 1]
                     break
+            if self.stop_string:
+                row = trim_to_stop_string(
+                    row, lambda ids: self.tokenizer.decode(ids, skip_special_tokens=True), self.stop_string)
             results.append(row)
         return results

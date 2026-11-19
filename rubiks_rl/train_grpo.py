@@ -36,7 +36,7 @@ from .rollout.episodes import Episode, run_rollouts
 from .rollout.generation import HFBackend
 from .training.config import Config, load_config
 from .training.curriculum import Curriculum, FixedScrambles
-from .training.evaluation import eval_and_log, held_out_keys, load_or_create_test_set, select
+from .training.evaluation import early_stop_update, eval_and_log, held_out_keys, load_or_create_test_set, select
 from .training.logger import RunLogger, save_checkpoint, save_samples
 from .training.metrics import episode_stats, per_depth_stats
 from .training.model import load_policy, reference, resolve_device
@@ -127,9 +127,9 @@ def main(argv=None):
     print(f"Loading {cfg.model_name} on {device}")
     model, ref_model, tokenizer = load_policy(cfg, device)
     fmt = ChatFormat(tokenizer, None if cfg.enable_thinking is None else {"enable_thinking": cfg.enable_thinking})
-    backend = HFBackend(model, fmt.pad_id, fmt.stop_ids, cfg.gen_batch_size)
+    backend = HFBackend(model, fmt.pad_id, fmt.stop_ids, cfg.gen_batch_size, tokenizer=tokenizer)
     env_cfg = CubeEnvConfig(move_budget=cfg.move_budget, max_turns=cfg.max_turns, history=cfg.history,
-                            puzzle=get_puzzle(cfg.puzzle))
+                            strict_format=cfg.strict_format, puzzle=get_puzzle(cfg.puzzle))
     reward_kw = dict(gamma=cfg.gamma, format_error_reward=cfg.format_error_reward,
                      undo_penalty=cfg.undo_penalty, waste_penalty=cfg.waste_penalty)
 
@@ -138,8 +138,22 @@ def main(argv=None):
     eval_starts = select(test_set, cfg.eval_depths, cfg.eval_n_per_depth)
     logger = RunLogger(out_dir, cfg)
 
-    def run_eval(step: int):
-        eval_and_log(step, backend, fmt, eval_starts, env_cfg, cfg, out_dir, logger, rng)
+    best_solve: float | None = None
+    flat_evals = 0
+
+    def run_eval(step: int) -> bool:
+        """Greedy eval. Returns True when the solve rate has stayed flat long enough to stop."""
+        nonlocal best_solve, flat_evals
+        solve_rate = eval_and_log(step, backend, fmt, eval_starts, env_cfg, cfg, out_dir, logger, rng)
+        if solve_rate is None:
+            return False
+        best_solve, flat_evals, stop = early_stop_update(
+            best_solve, flat_evals, solve_rate, cfg.early_stop_min_delta, cfg.early_stop_patience)
+        if stop:
+            print(f"early stop at step {step}: greedy solve {solve_rate:.3f} "
+                  f"has missed {best_solve:.3f} by {cfg.early_stop_min_delta} for {flat_evals} evals",
+                  flush=True)
+        return stop
 
     if args.eval_only:
         run_eval(0)
@@ -204,8 +218,9 @@ def main(argv=None):
 
         if step % cfg.sample_interval == 0:
             save_samples(out_dir / "samples" / f"train_step{step:06d}.txt", episodes, cfg.num_samples, rng)
-        if step % cfg.eval_interval == 0:
-            run_eval(step)
+        if step % cfg.eval_interval == 0 and run_eval(step):
+            save_checkpoint(out_dir / "checkpoints" / f"step{step:06d}", model, tokenizer, sampler)
+            break
         if step % cfg.save_interval == 0 or step == cfg.num_steps:
             save_checkpoint(out_dir / "checkpoints" / f"step{step:06d}", model, tokenizer, sampler)
 

@@ -79,6 +79,7 @@ class SftConfig:
     history: str = "markov"
     puzzle: str = "2x2"
     gamma: float = 0.9
+    strict_format: bool = False
     format_error_reward: float = 0.0
     undo_penalty: float = 0.0
     waste_penalty: float = 0.0
@@ -212,9 +213,9 @@ def main(argv=None):
     model, _ref, tokenizer = load_policy(cfg, device)
     fmt = ChatFormat(tokenizer, None if cfg.enable_thinking is None else {"enable_thinking": cfg.enable_thinking})
     examples = load_examples(cfg.data_dir, fmt)
-    backend = HFBackend(model, fmt.pad_id, fmt.stop_ids, cfg.gen_batch_size)
+    backend = HFBackend(model, fmt.pad_id, fmt.stop_ids, cfg.gen_batch_size, tokenizer=tokenizer)
     env_cfg = CubeEnvConfig(move_budget=cfg.move_budget, max_turns=cfg.max_turns, history=cfg.history,
-                            puzzle=get_puzzle(cfg.puzzle))
+                            strict_format=cfg.strict_format, puzzle=get_puzzle(cfg.puzzle))
     eval_starts = load_eval_starts(cfg)
     logger = RunLogger(out_dir, cfg)
     params = [p for p in model.parameters() if p.requires_grad]

@@ -88,11 +88,28 @@ def format_eval_table(result: dict, title: str = "") -> str:
     return "\n".join(lines)
 
 
+def early_stop_update(best: float | None, streak: int, solve_rate: float, min_delta: float,
+                      patience: int) -> tuple[float, int, bool]:
+    """Update the best greedy solve rate.
+
+    The first observation sets the baseline and is not a miss. Later evals that
+    do not beat that best by `min_delta` add to the streak. `patience` <= 0
+    never stops. Returns (best, streak, should_stop).
+    """
+    if patience <= 0:
+        return (solve_rate if best is None else best), 0, False
+    if best is None or solve_rate >= best + min_delta:
+        return solve_rate, 0, False
+    streak += 1
+    return best, streak, streak >= patience
+
+
 def eval_and_log(step: int, backend, fmt, starts, env_cfg: CubeEnvConfig, cfg, out_dir: Path,
-                 logger: RunLogger, rng: np.random.Generator) -> None:
+                 logger: RunLogger, rng: np.random.Generator) -> float | None:
     """Greedy eval (plus temperature 1.0 if cfg.eval_sampled): print the per-depth table,
     append to eval.txt / eval.jsonl, log metrics, and save a few sample episodes."""
     modes = [("greedy", True)] + ([("sampled", False)] if cfg.eval_sampled else [])
+    greedy_solve = None
     for name, greedy in modes:
         t0 = time.time()
         result, eps = evaluate(backend, fmt, starts, env_cfg, cfg.max_new_tokens, greedy=greedy,
@@ -111,3 +128,6 @@ def eval_and_log(step: int, backend, fmt, starts, env_cfg: CubeEnvConfig, cfg, o
         metrics[f"eval_{name}/time_s"] = time.time() - t0
         logger.log(metrics, step)
         save_samples(out_dir / "samples" / f"eval_{name}_step{step:06d}.txt", eps, cfg.num_samples, rng)
+        if name == "greedy":
+            greedy_solve = result["overall"].get("solve_rate")
+    return greedy_solve

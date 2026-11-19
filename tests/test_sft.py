@@ -122,6 +122,140 @@ def test_sft_configs_and_kl_reference():
         load_sft_config(None, ["nope=1"])
 
 
+def test_one_move_config_and_grpo_run():
+    from rubiks_rl.sft.build_one_move import load_one_move_config
+    from rubiks_rl.train_sft import load_sft_config
+    data = load_one_move_config(ROOT / "configs" / "sft_data_one_move.yaml")
+    assert data.depths == list(range(1, 12))
+    assert data.move_budget == 30
+    assert data.per_depth[1] == 200 and data.per_depth[9] == 25000 and data.per_depth[11] == "all"
+    sft = load_sft_config(ROOT / "configs" / "sft_one_move.yaml")
+    assert sft.data_dir == "data/sft/one_move_d1-11" and sft.out_dir == "runs/sft_one_move"
+    assert sft.move_budget == 30 and sft.strict_format is True and sft.gamma == pytest.approx(0.95)
+    assert sft.eval_depths == list(range(1, 12))
+    grpo = load_config(ROOT / "configs" / "grpo_one_move.yaml")
+    assert grpo.init_adapter == "runs/sft_one_move/checkpoints/epoch0002"
+    assert grpo.kl_reference == "init" and grpo.kl_coef == pytest.approx(0.01)
+    assert grpo.gamma == pytest.approx(0.95) and grpo.move_budget == 30
+    assert grpo.start_depth == 1 and grpo.max_depth == 11 and grpo.unlock_threshold == pytest.approx(0.8)
+    assert grpo.strict_format is True and grpo.early_stop_patience == 2
+    assert grpo.early_stop_min_delta == pytest.approx(0.01)
+    assert grpo.eval_depths == list(range(1, 12)) and grpo.out_dir == "runs/grpo_one_move"
+    assert Config().strict_format is False and Config().early_stop_patience == 0
+    assert Config().move_budget == 20
+
+
+def test_one_move_rows_are_single_optimal_moves(tmp_path):
+    from rubiks_rl.sft.build_one_move import OneMoveConfig, build_dataset, make_one_move_example
+
+    state = apply_move(SOLVED, "R")
+    row = make_one_move_example(state, "R'", 1, 30)
+    assert row["messages"][2]["content"] == "<moves>R'</moves>"
+    assert "Moves used so far: 0 of 30." in row["messages"][1]["content"]
+    assert is_solved(apply_move(parse_state_from_prompt(row["messages"][1]["content"]), "R'"))
+
+    depth1 = [apply_move(SOLVED, m).copy() for m in ("R", "U", "F", "R2")]
+    depth2 = [apply_moves(SOLVED, ["R", m]).copy() for m in ("U", "F", "R", "U'", "F'", "R2", "U2", "F2", "R'")]
+    held = depth2[0]
+    by_depth = {1: depth1, 2: depth2}
+
+    class FakeTable:
+        def counts(self):
+            return {d: len(v) for d, v in by_depth.items()}
+
+        def key(self, s):
+            return int.from_bytes(np.asarray(s, dtype=np.uint8).tobytes(), "little")
+
+        def sample(self, depth, n, rng):
+            pool = by_depth[depth]
+            idx = rng.choice(len(pool), size=n, replace=len(pool) < n)
+            return [pool[int(i)].copy() for i in np.atleast_1d(idx)]
+
+        def best_moves(self, s):
+            return ["R", "U"]
+
+    test_path = tmp_path / "test_set.json"
+    items = [{"depth": 1, "state": s.tolist()} for s in depth1]
+    items.append({"depth": 2, "state": held.tolist()})
+    test_path.write_text(json.dumps(items))
+    out = tmp_path / "sft"
+    build_dataset(OneMoveConfig(
+        out_dir=str(out), depths=[1, 2], per_depth={1: 6, 2: "all"},
+        move_budget=30, seed=0, test_set_path=str(test_path),
+    ), table=FakeTable())
+    rows = [json.loads(line) for line in (out / "train.jsonl").read_text().splitlines()]
+    d1 = [r for r in rows if r["depth"] == 1]
+    d2 = [r for r in rows if r["depth"] == 2]
+    assert len(d1) == 6 and len(d2) == len(depth2) - 1
+    held_key = int.from_bytes(held.tobytes(), "little")
+    for r in rows:
+        label = r["messages"][2]["content"]
+        assert label in ("<moves>R</moves>", "<moves>U</moves>")
+        assert "of 30." in r["messages"][1]["content"]
+        cube = parse_state_from_prompt(r["messages"][1]["content"])
+        assert int.from_bytes(cube.tobytes(), "little") != held_key
+    manifest = json.loads((out / "manifest.json").read_text())
+    assert manifest["label"] == "one_optimal_move" and manifest["per_depth"] == {"1": 6, "2": "all"}
+    assert manifest["examples"] == {"1": 6, "2": len(depth2) - 1}
+
+
+def test_generation_trims_at_moves_tag():
+    torch = pytest.importorskip("torch")
+    from rubiks_rl.rollout.generation import HFBackend, trim_to_stop_string
+
+    def decode(ids):
+        if hasattr(ids, "tolist"):
+            ids = ids.tolist()
+        return "".join(chr(i) for i in ids)
+
+    ids = [ord(c) for c in "xx</moves>yy"]
+    assert trim_to_stop_string(ids, decode, "</moves>") == [ord(c) for c in "xx</moves>"]
+    assert trim_to_stop_string(ids, decode, "absent") == ids
+
+    text = "<moves>R</moves>TAIL"
+    extra = [ord(c) for c in text]
+    seen = {}
+
+    class Model:
+        training = False
+
+        def parameters(self):
+            yield torch.zeros(1)
+
+        def eval(self):
+            pass
+
+        def train(self, mode=True):
+            pass
+
+        def generate(self, input_ids, attention_mask, generation_config, tokenizer=None):
+            seen["stop"] = list(generation_config.stop_strings)
+            add = torch.tensor(extra, dtype=torch.long)[None, :].repeat(input_ids.shape[0], 1)
+            return torch.cat([input_ids.cpu(), add], 1)
+
+    class Tok:
+        def decode(self, token_ids, skip_special_tokens=True):
+            return decode(token_ids)
+
+    backend = HFBackend(Model(), pad_id=0, stop_ids=set(), tokenizer=Tok())
+    out = backend.generate([[1, 2, 3]], max_new_tokens=40, greedy=True)
+    assert seen["stop"] == ["</moves>"]
+    assert decode(out[0]) == "<moves>R</moves>"
+
+
+def test_early_stop_after_two_flat_evals():
+    from rubiks_rl.training.evaluation import early_stop_update
+    best, streak, stop = early_stop_update(None, 0, 0.5, 0.1, 2)
+    assert (best, streak, stop) == (0.5, 0, False)
+    best, streak, stop = early_stop_update(best, streak, 0.55, 0.1, 2)
+    assert (best, streak, stop) == (0.5, 1, False)
+    best, streak, stop = early_stop_update(best, streak, 0.59, 0.1, 2)
+    assert (best, streak, stop) == (0.5, 2, True)
+    best, streak, stop = early_stop_update(0.5, 1, 0.7, 0.1, 2)
+    assert (best, streak, stop) == (0.7, 0, False)
+    assert early_stop_update(0.5, 3, 0.0, 0.1, 0) == (0.5, 0, False)
+
+
 def test_sft_loss_is_mean_of_sequence_means():
     torch = pytest.importorskip("torch")
     from transformers import LlamaConfig, LlamaForCausalLM

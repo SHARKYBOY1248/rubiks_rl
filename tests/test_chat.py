@@ -328,6 +328,12 @@ def test_observation_and_apply_reply_endpoints():
     assert capped.json()["applied"] == ["R"]
     assert capped.json()["skipped"] == ["U", "F"]
 
+    reset = client.post("/api/reset")
+    assert reset.status_code == 200
+    assert reset.json()["solved"] is True
+    assert reset.json()["state"] == [int(x) for x in SOLVED]
+    assert 'api("/api/reset", {})' in home.text
+
     gen = client.post("/api/generate", json={
         "system": "SYS",
         "messages": [{"role": "user", "content": "hi"}],

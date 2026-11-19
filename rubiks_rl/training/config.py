@@ -56,6 +56,7 @@ class Config:
     move_budget: int = 20
     max_turns: int = 10
     history: str = "markov"              # markov: each turn sees only system prompt + current state; full: whole chat
+    strict_format: bool = False         # reply must be exactly one <moves> tag, after stripping whitespace
 
     # --- generation ---
     max_new_tokens: int = 256            # per model turn
@@ -76,6 +77,8 @@ class Config:
     # --- evaluation ---
     eval_interval: int = 50
     eval_at_start: bool = True
+    early_stop_patience: int = 0        # stop after this many greedy evals that miss the best solve rate; 0 = off
+    early_stop_min_delta: float = 0.01  # a greedy eval must beat the best solve rate by this much to reset patience
     eval_depths: list[int] = field(default_factory=lambda: list(range(1, 12)))
     eval_n_per_depth: int = 50
     eval_sampled: bool = False           # also evaluate at temperature 1.0
@@ -97,6 +100,8 @@ class Config:
         if self.test_set_path is None:
             self.test_set_path = f"data/test_set_{self.puzzle}_{self.scramble}.json"
         assert self.ppo_epochs >= 1 and self.num_minibatches >= 1 and self.micro_batch_size >= 1
+        assert self.early_stop_patience >= 0
+        assert self.early_stop_min_delta >= 0
         assert self.kl_reference in ("base", "init"), self.kl_reference
         if self.kl_reference == "init" and not self.init_adapter:
             raise ValueError("kl_reference 'init' requires init_adapter")

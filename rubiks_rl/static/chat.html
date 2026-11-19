@@ -357,7 +357,8 @@
 
     $("btn-reset").addEventListener("click", async () => {
       try {
-        setCube(await api("/api/reset"));
+        setCube(await api("/api/reset", {}));
+        $("moves-left").value = $("move-budget").value;
         setStatus($("board-status"), "Reset to solved");
       } catch (e) { setStatus($("board-status"), e.message, true); }
     });

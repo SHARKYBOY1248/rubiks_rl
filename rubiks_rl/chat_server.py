@@ -299,7 +299,7 @@ class ChatSession:
             model = AutoModelForCausalLM.from_pretrained(str(ckpt.path), dtype=dtype).to(device)
         model.eval()
         fmt = ChatFormat(tokenizer, None if cfg.enable_thinking is None else {"enable_thinking": cfg.enable_thinking})
-        backend = HFBackend(model, fmt.pad_id, fmt.stop_ids, batch_size=1)
+        backend = HFBackend(model, fmt.pad_id, fmt.stop_ids, batch_size=1, tokenizer=tokenizer)
         return cls(run_dir, ckpt, cfg, puzzle, model, tokenizer, fmt, backend)
 
     def generate(self, system: str, messages: list[dict], history: str,

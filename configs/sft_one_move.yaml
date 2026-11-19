@@ -1,0 +1,20 @@
+# Teacher forcing on data/sft/one_move_d1-11. One microbatch of full sequences is one Adam step.
+model_name: Qwen/Qwen3-0.6B
+enable_thinking: false
+data_dir: data/sft/one_move_d1-11
+out_dir: runs/sft_one_move
+epochs: 2
+lr: 1.0e-4
+warmup_steps: 10
+micro_batch_size: 4
+max_new_tokens: 64
+eval_interval: 1       # epochs; greedy eval at the end of each epoch
+eval_depths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+eval_n_per_depth: 50
+move_budget: 30
+max_turns: 10
+history: markov
+lora_rank: 32
+lora_alpha: 64
+gamma: 0.95
+strict_format: true

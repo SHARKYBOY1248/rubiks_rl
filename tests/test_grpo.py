@@ -112,6 +112,20 @@ def test_rollout_reward_counts_moves_not_turns(table):
     assert a.reward == b.reward == pytest.approx(0.81)
 
 
+def test_strict_rollout_rejects_text_outside_the_tag():
+    s = apply_move(SOLVED, "R")
+    fmt = CharFormat()
+    dirty = run_rollouts(PolicyBackend(lambda m: "ok\n<moves>R'</moves>", fmt), fmt, [(s, 1)],
+                         CubeEnvConfig(max_turns=1, strict_format=True), 1000)[0]
+    assert dirty.format_error and not dirty.solved and dirty.moves == [] and not dirty.illegal_move
+    illegal = run_rollouts(PolicyBackend(lambda m: "<moves>R L</moves>", fmt), fmt, [(s, 1)],
+                           CubeEnvConfig(max_turns=1, strict_format=True), 1000)[0]
+    assert illegal.format_error and illegal.illegal_move
+    clean = run_rollouts(PolicyBackend(lambda m: "<moves>R'</moves>", fmt), fmt, [(s, 1)],
+                         CubeEnvConfig(strict_format=True), 1000)[0]
+    assert clean.solved and clean.moves == ["R'"]
+
+
 def test_rollout_applies_full_tag_then_checks_solved():
     s = apply_move(SOLVED, "R2")
     fmt = CharFormat()

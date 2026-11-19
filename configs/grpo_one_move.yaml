@@ -1,0 +1,21 @@
+# GRPO from the one-move SFT adapter. Same 80% curriculum as grpo_from_sft, ceiling 11.
+# KL targets that adapter. A solved cube scores 0.95 ** moves_used.
+model_name: Qwen/Qwen3-0.6B
+enable_thinking: false
+lora_rank: 32
+lora_alpha: 64
+init_adapter: runs/sft_one_move/checkpoints/epoch0002
+kl_reference: init
+kl_coef: 0.01
+gamma: 0.95
+scramble: exact          # depth = optimal solution length
+fixed_scrambles: 0       # a fresh scramble every step
+start_depth: 1
+max_depth: 11
+unlock_threshold: 0.8
+move_budget: 30
+strict_format: true
+early_stop_patience: 2
+early_stop_min_delta: 0.01
+eval_depths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+out_dir: runs/grpo_one_move

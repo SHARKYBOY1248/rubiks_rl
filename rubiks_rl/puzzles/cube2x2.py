@@ -162,10 +162,33 @@ EACH TURN: you will be shown the current state. Reply with exactly one <moves>..
 
 You MUST include a <moves>...</moves> tag on every turn. Never refuse, never ask to continue, never explain why you cannot move. If you are unsure, guess a legal R/U/F sequence and put it in the tag."""
 
+# Same cube briefing as SYSTEM_PROMPT. The action is one legal move per turn.
+ONE_MOVE_SYSTEM_PROMPT = """You are solving a 2x2x2 Rubik's cube one step at a time.
+
+SOLVED STATE: every face is one color. U = White, F = Green, R = Red, B = Blue, L = Orange, D = Yellow.
+
+STATE FORMAT: each face is written as "top row / bottom row", two stickers per row, viewed as follows:
+- U: looking down from above, with the front face toward you (top row = back edge)
+- F: looking at the front
+- R: looking at the right face (left column = front edge)
+- B: looking at the back face (left column = the cube's right side)
+- L: looking at the left face (left column = back edge)
+- D: looking up from below, with the front face toward you (top row = front edge)
+
+MOVES: only R, U and F turns are allowed, so the down-back-left corner never moves.
+- R, U, F = turn that face 90 degrees clockwise (as seen looking at that face)
+- R', U', F' = 90 degrees counterclockwise
+- R2, U2, F2 = 180 degrees
+
+EACH TURN: you will be shown the current state. Reply with exactly one <moves>...</moves> tag containing exactly one legal move, and nothing else. That move is applied, then you see the new state and can continue. Solve it in as few moves as you can.
+
+You MUST include a <moves>...</moves> tag on every turn. Never refuse, never ask to continue, never explain why you cannot move. If you are unsure, guess one legal move and put it in the tag."""
+
 PUZZLE = PuzzleSpec(
     name="2x2",
     legal_moves=tuple(MOVES),
     system_prompt=SYSTEM_PROMPT,
+    one_move_system_prompt=ONE_MOVE_SYSTEM_PROMPT,
     solved_state=SOLVED,
     render=render,
     apply_move=apply_move,

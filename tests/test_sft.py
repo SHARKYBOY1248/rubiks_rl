@@ -13,7 +13,7 @@ import pytest  # noqa: E402
 from rubiks_rl.env import extract_moves  # noqa: E402
 from rubiks_rl.policies import parse_state_from_prompt  # noqa: E402
 from rubiks_rl.puzzles.cube2x2 import (  # noqa: E402
-    PUZZLE, SOLVED, apply_move, apply_moves, inverse_sequence, is_solved, render,
+    ONE_MOVE_SYSTEM_PROMPT, PUZZLE, SOLVED, apply_move, apply_moves, inverse_sequence, is_solved, render,
 )
 from rubiks_rl.sft.build import (  # noqa: E402
     BuildConfig, bfs_scrambles, build_dataset, load_build_config, requested_counts, sample_pool,
@@ -131,17 +131,18 @@ def test_one_move_config_and_grpo_run():
     assert data.per_depth[1] == 200 and data.per_depth[9] == 25000 and data.per_depth[11] == "all"
     sft = load_sft_config(ROOT / "configs" / "sft_one_move.yaml")
     assert sft.data_dir == "data/sft/one_move_d1-11" and sft.out_dir == "runs/sft_one_move"
-    assert sft.move_budget == 30 and sft.strict_format is True and sft.gamma == pytest.approx(0.95)
+    assert sft.move_budget == 30 and sft.strict_format is True and sft.single_move is True
+    assert sft.gamma == pytest.approx(0.95)
     assert sft.eval_depths == list(range(1, 12))
     grpo = load_config(ROOT / "configs" / "grpo_one_move.yaml")
     assert grpo.init_adapter == "runs/sft_one_move/checkpoints/epoch0002"
     assert grpo.kl_reference == "init" and grpo.kl_coef == pytest.approx(0.01)
     assert grpo.gamma == pytest.approx(0.95) and grpo.move_budget == 30
     assert grpo.start_depth == 1 and grpo.max_depth == 11 and grpo.unlock_threshold == pytest.approx(0.8)
-    assert grpo.strict_format is True and grpo.early_stop_patience == 2
+    assert grpo.strict_format is True and grpo.single_move is True and grpo.early_stop_patience == 2
     assert grpo.early_stop_min_delta == pytest.approx(0.01)
     assert grpo.eval_depths == list(range(1, 12)) and grpo.out_dir == "runs/grpo_one_move"
-    assert Config().strict_format is False and Config().early_stop_patience == 0
+    assert Config().strict_format is False and Config().single_move is False and Config().early_stop_patience == 0
     assert Config().move_budget == 20
 
 
@@ -150,6 +151,9 @@ def test_one_move_rows_are_single_optimal_moves(tmp_path):
 
     state = apply_move(SOLVED, "R")
     row = make_one_move_example(state, "R'", 1, 30)
+    assert row["messages"][0]["content"] == ONE_MOVE_SYSTEM_PROMPT
+    assert "exactly one legal move" in row["messages"][0]["content"]
+    assert "containing one move" in row["messages"][1]["content"]
     assert row["messages"][2]["content"] == "<moves>R'</moves>"
     assert "Moves used so far: 0 of 30." in row["messages"][1]["content"]
     assert is_solved(apply_move(parse_state_from_prompt(row["messages"][1]["content"]), "R'"))

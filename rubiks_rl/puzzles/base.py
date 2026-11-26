@@ -28,6 +28,7 @@ class PuzzleSpec:
     is_solved: Callable[[np.ndarray], bool]
     inverse_move: Callable[[str], str]
     random_scramble: Callable[[int, np.random.Generator], list[str]]
+    one_move_system_prompt: str | None = None
 
 
 def parse_moves(text: str, legal_moves: Collection[str]) -> list[str] | None:

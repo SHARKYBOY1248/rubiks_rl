@@ -18,3 +18,4 @@ lora_rank: 32
 lora_alpha: 64
 gamma: 0.95
 strict_format: true
+single_move: true      # one-move system prompt; a tag with more than one move is a format error

@@ -118,6 +118,26 @@ def test_strict_format_rejects_text_outside_the_tag():
     assert illegal.format_error and not illegal.solved
     two = run_episode(lambda msgs: "<moves>R'</moves><moves>U</moves>", start, strict)
     assert two.format_error and not two.solved
+    several = run_episode(lambda msgs: "<moves>R' U</moves>", start, strict)
+    assert not several.format_error and several.moves == ["R'", "U"] and not several.solved
+
+
+def test_single_move_prompt_rejects_a_second_move():
+    from rubiks_rl.puzzles.cube2x2 import ONE_MOVE_SYSTEM_PROMPT
+    start = apply_move(SOLVED, "R")
+    cfg = CubeEnvConfig(max_turns=1, strict_format=True, single_move=True)
+    seen = []
+
+    def policy(msgs):
+        seen.append(msgs)
+        return "<moves>R' U</moves>"
+
+    bad = run_episode(policy, start, cfg)
+    assert seen[0][0]["content"] == ONE_MOVE_SYSTEM_PROMPT
+    assert "containing one move" in seen[0][1]["content"]
+    assert bad.format_error and not bad.solved and bad.moves == []
+    good = run_episode(lambda msgs: "<moves>R'</moves>", start, cfg)
+    assert good.solved and good.moves == ["R'"]
 
 
 def test_move_budget():

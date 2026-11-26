@@ -31,12 +31,22 @@ Policy = Callable[[list[dict]], str]
 _MOVES_TAG = re.compile(r"<moves>(.*?)</moves>", re.DOTALL | re.IGNORECASE)
 
 
-def format_instruction(legal_moves: tuple[str, ...]) -> str:
+def format_instruction(legal_moves: tuple[str, ...], single_move: bool = False) -> str:
     # No literal example move: small models copy it instead of reading the state.
-    return (
-        "Respond now with exactly one <moves>...</moves> tag and nothing else.\n"
-        f"Allowed moves: {' '.join(legal_moves)}"
-    )
+    if single_move:
+        ask = "Respond now with exactly one <moves>...</moves> tag containing one move, and nothing else."
+    else:
+        ask = "Respond now with exactly one <moves>...</moves> tag and nothing else."
+    return f"{ask}\nAllowed moves: {' '.join(legal_moves)}"
+
+
+def system_prompt_for(puzzle: PuzzleSpec, single_move: bool = False) -> str:
+    """The system prompt for this episode. One-move runs use the puzzle's alternate prompt."""
+    if not single_move:
+        return puzzle.system_prompt
+    if not puzzle.one_move_system_prompt:
+        raise ValueError(f"puzzle {puzzle.name!r} has no one-move system prompt")
+    return puzzle.one_move_system_prompt
 
 
 def observation_text(
@@ -44,11 +54,12 @@ def observation_text(
     moves_used: int,
     move_budget: int,
     puzzle: PuzzleSpec = TWO_BY_TWO,
+    single_move: bool = False,
 ) -> str:
     return (
         f"Current state:\n{puzzle.render(state)}\n\n"
         f"Moves used so far: {moves_used} of {move_budget}.\n\n"
-        f"{format_instruction(puzzle.legal_moves)}"
+        f"{format_instruction(puzzle.legal_moves, single_move)}"
     )
 
 
@@ -64,19 +75,22 @@ def moves_from_reply(
     reply: str,
     legal_moves: tuple[str, ...] = TWO_BY_TWO.legal_moves,
     strict: bool = False,
+    single_move: bool = False,
 ) -> list[str] | None:
     """Moves to apply from one reply.
 
-    The lenient parse reads the last tag wherever it sits. The strict parse,
-    used by the one-move training run, accepts the reply only when stripping
-    it leaves exactly one tag.
+    The lenient parse reads the last tag wherever it sits. The strict parse
+    accepts the reply only when stripping it leaves exactly one tag. With
+    single_move, that tag must contain exactly one legal move.
     """
     if not strict:
-        return extract_moves(reply, legal_moves)
-    match = _MOVES_TAG.fullmatch((reply or "").strip())
-    if match is None:
+        moves = extract_moves(reply, legal_moves)
+    else:
+        match = _MOVES_TAG.fullmatch((reply or "").strip())
+        moves = None if match is None else parse_moves(match.group(1), legal_moves)
+    if single_move and (moves is None or len(moves) != 1):
         return None
-    return parse_moves(match.group(1), legal_moves)
+    return moves
 
 
 @dataclass
@@ -109,6 +123,7 @@ class CubeEnvConfig:
     history: str = "full"       # "full": whole chat each turn; "markov": only the current state
     length_bonus: float = 0.0   # reward = 1 + length_bonus * (unused budget fraction) when solved
     strict_format: bool = False # reply must be exactly one <moves> tag, after stripping whitespace
+    single_move: bool = False   # one-move prompt, and the tag must contain exactly one move
     puzzle: PuzzleSpec = TWO_BY_TWO
 
 
@@ -123,14 +138,14 @@ def run_episode(
     applied: list[str] = []
     chunks: list[list[str]] = []
     puzzle = cfg.puzzle
-    transcript: list[dict] = [{"role": "system", "content": puzzle.system_prompt}]
+    transcript: list[dict] = [{"role": "system", "content": system_prompt_for(puzzle, cfg.single_move)}]
     format_error = False
     turns = 0
 
     while turns < cfg.max_turns and len(applied) < cfg.move_budget and not puzzle.is_solved(state):
         obs = {
             "role": "user",
-            "content": observation_text(state, len(applied), cfg.move_budget, puzzle),
+            "content": observation_text(state, len(applied), cfg.move_budget, puzzle, cfg.single_move),
         }
         transcript.append(obs)
         prompt = transcript if cfg.history == "full" else [transcript[0], obs]
@@ -139,7 +154,7 @@ def run_episode(
         transcript.append({"role": "assistant", "content": reply})
         turns += 1
 
-        moves = moves_from_reply(reply, puzzle.legal_moves, cfg.strict_format)
+        moves = moves_from_reply(reply, puzzle.legal_moves, cfg.strict_format, cfg.single_move)
         if moves is None:
             format_error = True
             break

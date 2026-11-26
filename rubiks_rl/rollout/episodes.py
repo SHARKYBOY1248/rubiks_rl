@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..env import _MOVES_TAG, CubeEnvConfig, moves_from_reply, observation_text
+from ..env import _MOVES_TAG, CubeEnvConfig, moves_from_reply, observation_text, system_prompt_for
 from ..rl.rewards import episode_reward
 from .generation import GenerationBackend
 
@@ -84,8 +84,9 @@ def new_episode(start_state: np.ndarray, start_depth: int, fmt, env_cfg: CubeEnv
     state = start_state.copy()
     puzzle = env_cfg.puzzle
     messages = [
-        {"role": "system", "content": puzzle.system_prompt},
-        {"role": "user", "content": observation_text(state, 0, env_cfg.move_budget, puzzle)},
+        {"role": "system", "content": system_prompt_for(puzzle, env_cfg.single_move)},
+        {"role": "user", "content": observation_text(
+            state, 0, env_cfg.move_budget, puzzle, env_cfg.single_move)},
     ]
     ids = fmt.prompt_ids(messages)
     return Episode(start_state=start_state, start_depth=start_depth, token_ids=list(ids),
@@ -105,7 +106,7 @@ def step_episode(ep: Episode, sampled: list[int], fmt, env_cfg: CubeEnvConfig) -
     ep.turns.append(turn)
 
     puzzle = env_cfg.puzzle
-    moves = moves_from_reply(reply, puzzle.legal_moves, env_cfg.strict_format)
+    moves = moves_from_reply(reply, puzzle.legal_moves, env_cfg.strict_format, env_cfg.single_move)
     if moves is None:
         ep.format_error = True
         if env_cfg.strict_format:
@@ -131,7 +132,7 @@ def step_episode(ep: Episode, sampled: list[int], fmt, env_cfg: CubeEnvConfig) -
     if ep.done:
         return
 
-    obs = observation_text(ep.state, len(ep.moves), env_cfg.move_budget, puzzle)
+    obs = observation_text(ep.state, len(ep.moves), env_cfg.move_budget, puzzle, env_cfg.single_move)
     ep.messages.append({"role": "user", "content": obs})
     if env_cfg.history == "markov":
         ep.context_starts.append(len(ep.token_ids))

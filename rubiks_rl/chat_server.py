@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 from pydantic import BaseModel, Field
 
-from .env import extract_moves, observation_text
+from .env import moves_from_reply, observation_text, system_prompt_for
 from .puzzles import get_puzzle
 from .puzzles.cube2x2 import COLORS, FACES
 from .training.config import load_config
@@ -193,13 +193,14 @@ def parse_state(raw: list[int], n: int = 24) -> np.ndarray:
     return np.asarray(raw, dtype=np.uint8)
 
 
-def observation_from_fields(state: np.ndarray, moves_left: int, move_budget: int, puzzle) -> str:
+def observation_from_fields(state: np.ndarray, moves_left: int, move_budget: int, puzzle,
+                            single_move: bool = False) -> str:
     """Exact training observation. UI 'moves left' = budget - moves used so far."""
     if move_budget < 0 or moves_left < 0:
         raise ValueError("moves_left and move_budget must be >= 0")
     if moves_left > move_budget:
         raise ValueError("moves_left cannot exceed total moves allowed")
-    return observation_text(state, move_budget - moves_left, move_budget, puzzle)
+    return observation_text(state, move_budget - moves_left, move_budget, puzzle, single_move)
 
 
 def apply_named_moves(state: np.ndarray, moves: list[str], puzzle) -> np.ndarray:
@@ -214,12 +215,14 @@ def apply_named_moves(state: np.ndarray, moves: list[str], puzzle) -> np.ndarray
 
 def apply_reply_to_state(
     state: np.ndarray, reply: str, puzzle, moves_left: int | None = None,
+    strict: bool = False, single_move: bool = False,
 ) -> tuple[np.ndarray, list[str], list[str]]:
-    """Apply the last <moves> tag in `reply`, stopping once `moves_left` is used up.
+    """Apply the <moves> tag in `reply`, stopping once `moves_left` is used up.
 
     Returns (new_state, applied, skipped). Skipped moves were in the tag but past the budget.
+    strict and single_move match the training parser for that run.
     """
-    moves = extract_moves(reply, puzzle.legal_moves)
+    moves = moves_from_reply(reply, puzzle.legal_moves, strict, single_move)
     if moves is None:
         raise ValueError("no valid <moves> tag in the reply")
     skipped: list[str] = []
@@ -321,7 +324,7 @@ class ChatSession:
             "has_adapter": self.has_adapter,
             "history": cfg.history,
             "puzzle": cfg.puzzle,
-            "system_prompt": self.puzzle.system_prompt,
+            "system_prompt": system_prompt_for(self.puzzle, self.cfg.single_move),
             "legal_moves": list(self.puzzle.legal_moves),
             "move_budget": cfg.move_budget,
             "max_new_tokens": cfg.max_new_tokens,
@@ -416,7 +419,8 @@ def create_app(session: ChatSession):
     def api_observation(body: ObservationBody):
         def go():
             state = parse_state(body.state)
-            return {"text": observation_from_fields(state, body.moves_left, body.move_budget, session.puzzle)}
+            return {"text": observation_from_fields(
+                state, body.moves_left, body.move_budget, session.puzzle, session.cfg.single_move)}
         return cube_or_400(go)
 
     @app.post("/api/apply-reply")
@@ -424,7 +428,8 @@ def create_app(session: ChatSession):
         def go():
             state = parse_state(body.state)
             new_state, moves, skipped = apply_reply_to_state(
-                state, body.reply, session.puzzle, body.moves_left)
+                state, body.reply, session.puzzle, body.moves_left,
+                session.cfg.strict_format, session.cfg.single_move)
             out = pack_cube(new_state, session.puzzle)
             out["applied"] = moves
             out["skipped"] = skipped

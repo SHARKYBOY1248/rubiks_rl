@@ -129,7 +129,8 @@ def main(argv=None):
     fmt = ChatFormat(tokenizer, None if cfg.enable_thinking is None else {"enable_thinking": cfg.enable_thinking})
     backend = HFBackend(model, fmt.pad_id, fmt.stop_ids, cfg.gen_batch_size, tokenizer=tokenizer)
     env_cfg = CubeEnvConfig(move_budget=cfg.move_budget, max_turns=cfg.max_turns, history=cfg.history,
-                            strict_format=cfg.strict_format, puzzle=get_puzzle(cfg.puzzle))
+                            strict_format=cfg.strict_format, single_move=cfg.single_move,
+                            puzzle=get_puzzle(cfg.puzzle))
     reward_kw = dict(gamma=cfg.gamma, format_error_reward=cfg.format_error_reward,
                      undo_penalty=cfg.undo_penalty, waste_penalty=cfg.waste_penalty)
 

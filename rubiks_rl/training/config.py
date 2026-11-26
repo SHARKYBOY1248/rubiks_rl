@@ -57,6 +57,7 @@ class Config:
     max_turns: int = 10
     history: str = "markov"              # markov: each turn sees only system prompt + current state; full: whole chat
     strict_format: bool = False         # reply must be exactly one <moves> tag, after stripping whitespace
+    single_move: bool = False            # one-move system prompt; the tag must contain exactly one move
 
     # --- generation ---
     max_new_tokens: int = 256            # per model turn

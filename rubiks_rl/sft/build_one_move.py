@@ -21,7 +21,7 @@ import numpy as np
 import yaml
 
 from ..env import observation_text
-from ..puzzles.cube2x2 import PUZZLE
+from ..puzzles.cube2x2 import ONE_MOVE_SYSTEM_PROMPT, PUZZLE
 from .build import sample_pool
 
 
@@ -89,8 +89,8 @@ def make_one_move_example(state: np.ndarray, move: str, depth: int, move_budget:
     return {
         "depth": int(depth),
         "messages": [
-            {"role": "system", "content": PUZZLE.system_prompt},
-            {"role": "user", "content": observation_text(state, 0, move_budget, PUZZLE)},
+            {"role": "system", "content": ONE_MOVE_SYSTEM_PROMPT},
+            {"role": "user", "content": observation_text(state, 0, move_budget, PUZZLE, single_move=True)},
             {"role": "assistant", "content": f"<moves>{move}</moves>"},
         ],
     }

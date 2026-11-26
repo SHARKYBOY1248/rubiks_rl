@@ -124,6 +124,11 @@ def test_strict_rollout_rejects_text_outside_the_tag():
     clean = run_rollouts(PolicyBackend(lambda m: "<moves>R'</moves>", fmt), fmt, [(s, 1)],
                          CubeEnvConfig(strict_format=True), 1000)[0]
     assert clean.solved and clean.moves == ["R'"]
+    from rubiks_rl.puzzles.cube2x2 import ONE_MOVE_SYSTEM_PROMPT
+    two = run_rollouts(PolicyBackend(lambda m: "<moves>R' U</moves>", fmt), fmt, [(s, 1)],
+                       CubeEnvConfig(max_turns=1, strict_format=True, single_move=True), 1000)[0]
+    assert two.format_error and not two.solved and two.moves == []
+    assert two.messages[0]["content"] == ONE_MOVE_SYSTEM_PROMPT
 
 
 def test_rollout_applies_full_tag_then_checks_solved():

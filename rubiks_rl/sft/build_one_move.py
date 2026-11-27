@@ -1,11 +1,13 @@
-"""Write a teacher-forcing set of single optimal 2x2 moves.
+"""Write a teacher-forcing set of single optimal 2x2 moves, unrolled along the path.
 
     python -m rubiks_rl.sft.build_one_move --config configs/sft_data_one_move.yaml
 
-Each row is one cube and one move that cuts its distance by one, wrapped as
-`<moves>R</moves>`. Depths and counts come from the config. `all` means every
-state at that depth. Held-out test states are dropped only at depths where
-they are a minority of the cubes, the same rule as GRPO sampling. The
+Depths and counts choose the starting cubes. `all` means every state at that
+depth. Each start then contributes one row per step of one optimal solution:
+the cube and a move that cuts its distance by one, the cube that move
+produces, and so on until solved. A depth-9 start is nine rows. Held-out test
+states are dropped only at depths where they are a minority of the cubes, the
+same rule as GRPO sampling, including states visited mid-path. The
 full-solution builder in `sft/build.py` is unchanged.
 """
 
@@ -96,6 +98,23 @@ def make_one_move_example(state: np.ndarray, move: str, depth: int, move_budget:
     }
 
 
+def unroll(table, state: np.ndarray, depth: int, rng: np.random.Generator) -> list[tuple[np.ndarray, str, int]]:
+    """One optimal path: (cube, move, depth) at every step from `depth` down to 1.
+
+    Each move is chosen uniformly from the moves that cut the distance by one.
+    """
+    cube = np.asarray(state, dtype=np.uint8).copy()
+    rows: list[tuple[np.ndarray, str, int]] = []
+    for d in range(int(depth), 0, -1):
+        choices = table.best_moves(cube)
+        if not choices:
+            raise RuntimeError(f"depth {d} state has no optimal move")
+        move = choices[int(rng.integers(len(choices)))]
+        rows.append((cube.copy(), move, d))
+        cube = PUZZLE.apply_move(cube, move)
+    return rows
+
+
 def draw_states(table, depth: int, n: int | str, rng: np.random.Generator, exclude: set) -> list[np.ndarray]:
     """`n` states at `depth`, or every state when `n` is 'all'.
 
@@ -151,28 +170,32 @@ def build_dataset(cfg: OneMoveConfig, table=None) -> None:
 
     out = Path(cfg.out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    starts: dict[int, int] = {}
     written: dict[int, int] = {}
     total = 0
     with (out / "train.jsonl").open("w") as f:
         for depth in cfg.depths:
             picked = draw_states(table, depth, cfg.per_depth[depth], rng, exclude)
+            starts[depth] = len(picked)
+            n_rows = 0
             for state in picked:
-                choices = table.best_moves(state)
-                if not choices:
-                    raise RuntimeError(f"depth {depth} state has no optimal move")
-                move = choices[int(rng.integers(len(choices)))]
-                f.write(json.dumps(make_one_move_example(state, move, depth, cfg.move_budget)) + "\n")
-            written[depth] = len(picked)
-            total += len(picked)
-            print(f"depth {depth:2d}: {len(picked):>7,d} examples", flush=True)
+                for cube, move, d in unroll(table, state, depth, rng):
+                    if table.key(cube) in exclude:
+                        continue
+                    f.write(json.dumps(make_one_move_example(cube, move, d, cfg.move_budget)) + "\n")
+                    written[d] = written.get(d, 0) + 1
+                    n_rows += 1
+                    total += 1
+            print(f"depth {depth:2d}: {len(picked):>7,d} starts -> {n_rows:>7,d} rows", flush=True)
     manifest = {
         "seed": cfg.seed,
-        "label": "one_optimal_move",
+        "label": "one_optimal_path",
         "move_budget": cfg.move_budget,
         "depths": list(cfg.depths),
         "per_depth": {str(d): cfg.per_depth[d] for d in cfg.depths},
         "unique_states": {str(d): int(table.counts()[d]) for d in cfg.depths},
-        "examples": {str(d): written[d] for d in cfg.depths},
+        "starts": {str(d): starts[d] for d in cfg.depths},
+        "examples": {str(d): written[d] for d in sorted(written)},
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"Wrote {total} examples -> {out / 'train.jsonl'}", flush=True)

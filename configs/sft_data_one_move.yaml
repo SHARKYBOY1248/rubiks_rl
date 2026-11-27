@@ -1,5 +1,7 @@
-# One optimal move per cube, from the distance table. `all` is every state at that depth.
-# per_depth counts above the number of states at a depth repeat those states.
+# Starting cubes, from the distance table. `all` is every state at that depth.
+# Each start is unrolled: one training row per step of one optimal solution,
+# so a depth-9 start becomes nine rows. per_depth counts above the number of
+# states at a depth repeat those starts.
 out_dir: data/sft/one_move_d1-11
 depths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 per_depth:

@@ -146,6 +146,28 @@ def test_one_move_config_and_grpo_run():
     assert Config().move_budget == 20
 
 
+def test_unroll_emits_one_row_per_step():
+    from rubiks_rl.sft.build_one_move import unroll
+
+    depth1 = apply_move(SOLVED, "R")
+    depth2 = apply_move(depth1, "U")
+
+    def key(state):
+        return np.asarray(state, dtype=np.uint8).tobytes()
+
+    script = {key(depth2): "U'", key(depth1): "R'"}
+
+    class Scripted:
+        def best_moves(self, state):
+            return [script[key(state)]]
+
+    rows = unroll(Scripted(), depth2, 2, np.random.default_rng(0))
+    assert [(move, depth) for _, move, depth in rows] == [("U'", 2), ("R'", 1)]
+    assert np.array_equal(rows[0][0], depth2)
+    assert np.array_equal(rows[1][0], depth1)
+    assert is_solved(apply_move(rows[1][0], "R'"))
+
+
 def test_one_move_rows_are_single_optimal_moves(tmp_path):
     from rubiks_rl.sft.build_one_move import OneMoveConfig, build_dataset, make_one_move_example
 
@@ -176,7 +198,7 @@ def test_one_move_rows_are_single_optimal_moves(tmp_path):
             return [pool[int(i)].copy() for i in np.atleast_1d(idx)]
 
         def best_moves(self, s):
-            return ["R", "U"]
+            return ["R"]
 
     test_path = tmp_path / "test_set.json"
     items = [{"depth": 1, "state": s.tolist()} for s in depth1]
@@ -190,17 +212,25 @@ def test_one_move_rows_are_single_optimal_moves(tmp_path):
     rows = [json.loads(line) for line in (out / "train.jsonl").read_text().splitlines()]
     d1 = [r for r in rows if r["depth"] == 1]
     d2 = [r for r in rows if r["depth"] == 2]
-    assert len(d1) == 6 and len(d2) == len(depth2) - 1
+    n_starts_d2 = len(depth2) - 1
+    assert len(d2) == n_starts_d2
+    assert len(d1) == 6 + n_starts_d2
+    assert [r["depth"] for r in rows[:6]] == [1] * 6
+    assert [r["depth"] for r in rows[6:]] == [2, 1] * n_starts_d2
     held_key = int.from_bytes(held.tobytes(), "little")
-    for r in rows:
-        label = r["messages"][2]["content"]
-        assert label in ("<moves>R</moves>", "<moves>U</moves>")
+    for r in d2:
+        assert r["messages"][2]["content"] == "<moves>R</moves>"
         assert "of 30." in r["messages"][1]["content"]
         cube = parse_state_from_prompt(r["messages"][1]["content"])
         assert int.from_bytes(cube.tobytes(), "little") != held_key
+    for start_row, next_row in zip(rows[6::2], rows[7::2]):
+        cube = parse_state_from_prompt(start_row["messages"][1]["content"])
+        after = apply_move(cube, "R")
+        assert np.array_equal(parse_state_from_prompt(next_row["messages"][1]["content"]), after)
     manifest = json.loads((out / "manifest.json").read_text())
-    assert manifest["label"] == "one_optimal_move" and manifest["per_depth"] == {"1": 6, "2": "all"}
-    assert manifest["examples"] == {"1": 6, "2": len(depth2) - 1}
+    assert manifest["label"] == "one_optimal_path" and manifest["per_depth"] == {"1": 6, "2": "all"}
+    assert manifest["starts"] == {"1": 6, "2": n_starts_d2}
+    assert manifest["examples"] == {"1": 6 + n_starts_d2, "2": n_starts_d2}
 
 
 def test_generation_trims_at_moves_tag():
